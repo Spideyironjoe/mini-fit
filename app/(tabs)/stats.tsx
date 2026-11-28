@@ -16,8 +16,11 @@ export default function Stats() {
 
   let bmi = '–', bmiL = 'BMI', kcal = '–', pro = '–';
   if (p.heightCm && p.weightKg) { const b = p.weightKg / ((p.heightCm / 100) ** 2); bmi = b.toFixed(1); bmiL = 'BMI · ' + (b < 18.5 ? 'under' : b < 25 ? 'healthy range' : b < 30 ? 'over' : 'well over') + ' (adult scale)'; }
-  if (p.heightCm && p.weightKg && p.age && p.sex) { const bmr = 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === 'male' ? 5 : -161); kcal = (Math.round(bmr * Math.min(1.725, 1.2 + 0.075 * p.days) / 10) * 10).toLocaleString(); }
-  if (p.weightKg) { const r = ({ muscle: [1.6, 2.2], strength: [1.6, 2.2], fatloss: [1.8, 2.2], athletic: [1.4, 2] } as any)[p.goal] || [1.2, 1.6]; pro = Math.round(p.weightKg * r[0]) + '–' + Math.round(p.weightKg * r[1]) + ' g'; }
+  let maint = 0;
+  if (p.heightCm && p.weightKg && p.age && p.sex) { const bmr = 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age + (p.sex === 'male' ? 5 : -161); maint = Math.round(bmr * Math.min(1.725, 1.2 + 0.075 * p.days) / 10) * 10; kcal = maint.toLocaleString(); }
+  const proR: [number, number] = ({ muscle: [1.6, 2.2], strength: [1.6, 2.2], fatloss: [1.8, 2.2], athletic: [1.4, 2] } as any)[p.goal] || [1.2, 1.6];
+  if (p.weightKg) pro = Math.round(p.weightKg * proR[0]) + '–' + Math.round(p.weightKg * proR[1]) + ' g';
+  const macros = maint && p.weightKg ? macroTargets(maint, p.weightKg, p.goal, proR) : null;
 
   const weeks = useMemo(() => { const out: { m: string; n: number }[] = []; for (let i = 7; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i * 7); const m = monday(d); out.push({ m, n: h.filter(x => monday(x.date + 'T12:00') === m).length }); } return out; }, [h]);
   let streak = 0; for (let i = weeks.length - 1; i >= 0; i--) { if (weeks[i].n) streak++; else if (i === weeks.length - 1) continue; else break; }
@@ -47,6 +50,11 @@ export default function Stats() {
       </View>
 
       <Card i={2}>
+        <H2>Daily macros</H2>
+        {macros ? <Macros m={macros} /> : <T mut>Add your age, sex, height and weight on the Account tab to see your daily calories, protein, carbs and fat.</T>}
+      </Card>
+
+      <Card i={3}>
         <H2>Bodyweight</H2>
         <View onLayout={e => setChartW(e.nativeEvent.layout.width)} style={{ height: 220 }}>
           {chartW > 0 && <WeightChart w={chartW} h={220} pts={state.log.weights.map(x => ({ d: x.date, v: imp ? x.kg * 2.20462 : x.kg }))} unit={imp ? ' lb' : ' kg'} />}
@@ -58,7 +66,7 @@ export default function Stats() {
         <T mut sm>BMI ignores muscle, and the calorie formula is built for adults, so treat both as rough estimates.</T>
       </Card>
 
-      <Card i={3}>
+      <Card i={4}>
         <H2>Training</H2>
         <View style={st.mini}>
           {[[h.length, 'Workouts'], [weeks[weeks.length - 1].n + '/' + p.days, 'This week'], [h.reduce((a, x) => a + (x.sets || 0), 0), 'Total sets'], [streak, 'Week streak']].map(([v, l]) => (
@@ -71,6 +79,57 @@ export default function Stats() {
         {ms.length ? ms.map(([k, v], i) => <Bar key={k} i={i} label={k} n={v} pct={v / mm} />) : <T mut sm>Finish a workout to see this fill in.</T>}
       </Card>
     </Screen>
+  );
+}
+
+// Daily targets for the goal: calories adjusted from maintenance, protein from the goal's g/kg range,
+// fat at ~27% of calories (never under 0.6 g/kg), and carbs fill the rest.
+const KCAL_ADJ: Record<string, [number, string]> = {
+  fatloss: [0.8, '20% under maintenance to lose fat'],
+  muscle: [1.1, '10% over maintenance to build muscle'],
+  strength: [1.05, '5% over maintenance to support strength work'],
+};
+type MacroT = { kcal: number; note: string; rows: { k: string; g: number; pct: number; color: string; hint: string }[] };
+function macroTargets(maint: number, kg: number, goal: string, proR: [number, number]): MacroT {
+  const [adj, note] = KCAL_ADJ[goal] || [1, 'At maintenance for your goal'];
+  const kcal = Math.round(maint * adj / 10) * 10;
+  const pro = Math.round(kg * (proR[0] + proR[1]) / 2);
+  const fat = Math.max(Math.round(kg * 0.6), Math.round(kcal * 0.27 / 9));
+  const carb = Math.max(0, Math.round((kcal - pro * 4 - fat * 9) / 4));
+  const tot = pro * 4 + carb * 4 + fat * 9 || 1;
+  return {
+    kcal, note,
+    rows: [
+      { k: 'Protein', g: pro, pct: pro * 4 / tot, color: C.red, hint: `${(pro / kg).toFixed(1)} g per kg` },
+      { k: 'Carbs', g: carb, pct: carb * 4 / tot, color: C.red2, hint: 'Fuel for training' },
+      { k: 'Fat', g: fat, pct: fat * 9 / tot, color: C.mut, hint: 'Hormones and health' },
+    ],
+  };
+}
+
+function Macros({ m }: { m: MacroT }) {
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+        <Text style={st.kpiV}>{m.kcal.toLocaleString()}</Text><T mut>kcal / day</T>
+      </View>
+      <T mut sm>{m.note}</T>
+      <View style={st.split}>
+        {m.rows.map(r => <View key={r.k} style={{ flex: r.pct, backgroundColor: r.color }} />)}
+      </View>
+      <View style={st.mini}>
+        {m.rows.map(r => (
+          <View key={r.k} style={[st.miniB, { width: '30%' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={[st.dot, { backgroundColor: r.color }]} /><T sm b>{r.k}</T>
+            </View>
+            <Text style={st.miniV}>{r.g} g</Text>
+            <T mut sm>{Math.round(r.pct * 100)}% · {r.hint}</T>
+          </View>
+        ))}
+      </View>
+      <T mut sm style={{ marginTop: 10 }}>Starting points, not prescriptions. Adjust by a few hundred calories if your weight trend isn't moving the way you want after 2–3 weeks.</T>
+    </View>
   );
 }
 
@@ -98,7 +157,7 @@ function WeightChart({ w, h, pts, unit }: { w: number; h: number; pts: { d: stri
   const ticks = [y0 + (y1 - y0) * 0.15, (y0 + y1) / 2, y1 - (y1 - y0) * 0.15];
   return (
     <Animated.View entering={FadeInDown.duration(500)}>
-      <Svg width={w} height={h}>
+      <Svg width={w} height={h} accessible accessibilityRole="image" accessibilityLabel={`Bodyweight trend: ${Math.round(pts[0].v * 10) / 10}${unit} on ${fd(pts[0].d)} to ${Math.round(last.v * 10) / 10}${unit} on ${fd(last.d)}, ${pts.length} weigh-ins`}>
         <Defs><SvgGrad id="wf" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={C.red} stopOpacity={0.3} /><Stop offset="1" stopColor={C.red} stopOpacity={0} /></SvgGrad></Defs>
         {ticks.map((t, i) => <React.Fragment key={i}><Line x1={L} x2={w - R} y1={Y(t)} y2={Y(t)} stroke={C.line} /><SvgText x={L - 8} y={Y(t) + 4} textAnchor="end" fill={C.mut} fontSize={11}>{Math.round(t)}</SvgText></React.Fragment>)}
         <Path d={`${line} L${X(last.d)} ${h - B} L${L} ${h - B} Z`} fill="url(#wf)" />
@@ -124,5 +183,7 @@ const st = StyleSheet.create({
   barL: { width: 76, color: C.ink, fontFamily: F.body, fontSize: 13 },
   barT: { flex: 1, height: 16, backgroundColor: C.s3, borderRadius: 4, overflow: 'hidden' },
   barI: { height: '100%', backgroundColor: C.red },
+  split: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', marginTop: 12, marginBottom: 12, gap: 2 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
   barN: { width: 26, textAlign: 'right', color: C.ink, fontFamily: F.bold },
 });

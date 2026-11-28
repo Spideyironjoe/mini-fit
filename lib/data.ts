@@ -56,7 +56,16 @@ const RAW:any[]=[
 ['Bike or rower intervals','cond','conditioning','cardio','','Heart and lungs',['Warm up 2 to 3 minutes easy','Hard effort on work intervals, easy on rest','Keep form clean as you tire'],['Going all out on round one','Skipping the cooldown'],'Brisk walk'],
 ['Mountain climbers','cond','conditioning','','wrist shoulder','Core, conditioning',['Hands under shoulders, hips level','Drive knees toward your chest fast','Keep your back flat'],['Hips bouncing up','Hands drifting forward'],'High-knee march'],
 ['High-knee march','cond','conditioning','','','Conditioning, hip flexors',['Stand tall, pump your arms','Drive each knee to hip height','Speed up as you get comfortable'],['Leaning back','Landing heavy'],''],
-['Burpee','cond','conditioning','','wrist knee shoulder','Full body, conditioning',['Squat down, hands on the floor','Step or jump back to a plank, then return','Stand and reach up'],['Sagging hips in the plank','Landing stiff-legged'],'High-knee march']
+['Burpee','cond','conditioning','','wrist knee shoulder','Full body, conditioning',['Squat down, hands on the floor','Step or jump back to a plank, then return','Stand and reach up'],['Sagging hips in the plank','Landing stiff-legged'],'High-knee march'],
+// Back and shoulder additions, modelled on 3D muscle-guide style programs
+['Seated dumbbell shoulder press','vpush','push','dumbbells,bench','shoulder','Shoulders, triceps',['Sit tall with your back against an upright bench','Start with dumbbells at ear height, palms forward','Press up until the dumbbells nearly touch, then lower to ear height'],['Arching the lower back off the pad','Lowering only halfway'],'Lateral raise or landmine press'],
+['Arnold press','vpush','push','dumbbells','shoulder','Front and side delts, triceps',['Start with dumbbells in front of your face, palms facing you','Rotate your palms forward as you press up','Reverse the rotation on the way down'],['Rushing the rotation','Leaning back to finish the rep'],'Seated dumbbell shoulder press'],
+['Front raise','delt','push','dumbbells|bands|cable','shoulder','Front delts',['Soft elbows, thumbs slightly up','Raise to shoulder height in front of you','Lower over 2 to 3 seconds'],['Swinging the body to lift the weight','Raising above eye level'],'Lateral raise'],
+['Upright row','delt','push','dumbbells|barbell|cable','shoulder wrist','Side delts, traps',['Hands about shoulder width apart','Lead with your elbows, pull to lower chest','Stop when elbows reach shoulder height'],['Pulling up to the chin','Narrow grip that pinches the shoulders'],'Lateral raise'],
+['Rear delt fly','rear','pull','dumbbells','lowback','Rear delts, upper back',['Hinge forward until your chest is nearly parallel to the floor','Arms hang, soft elbows','Open your arms wide out to the sides, squeeze, lower slowly'],['Turning it into a row','Shrugging toward your ears'],'Band pull-apart or face pull'],
+['Straight-arm pulldown','vpull','pull','cable|bands','shoulder','Lats',['Stand back from a high cable, slight hinge','Arms straight, sweep the bar down to your thighs','Feel the lats, not the triceps, then return slowly'],['Bending the elbows','Rocking the torso up and down'],'Band pulldown'],
+['Chest-supported dumbbell row','hpull','pull','dumbbells,bench','','Mid back, lats, rear delts',['Lie face down on a bench set to about 30 degrees','Let the dumbbells hang straight down','Row elbows back past your ribs, squeeze, lower slowly'],['Lifting your chest off the pad','Shrugging at the top'],'One-arm dumbbell row'],
+['Rack pull','hinge','pull','barbell,rack','lowback','Upper back, traps, glutes',['Set the bar on pins just below your knees','Brace, then drive your hips through to stand tall','Squeeze your shoulder blades at the top, lower with control'],['Leaning back at lockout','Rounding the upper back'],'Romanian deadlift']
 ];
 export const LIB:Move[]=RAW.map(([name,pat,group,eq,avoid,muscles,cues,mistakes,swap])=>({id:name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),name,pat,group,eq,avoid:avoid?avoid.split(' '):[],muscles,cues,mistakes,swap}));
 export const eqOK=(m:Move,eq:string[])=>!m.eq||m.eq.split(',').every(g=>g.split('|').some(x=>eq.includes(x)));
@@ -71,7 +80,9 @@ export const MUS:Record<string,[string,string]>={'back-squat':['quads glutes','a
 'pull-up':['lats','biceps upperback forearms'],'lat-pulldown':['lats','biceps upperback'],'band-pulldown':['lats','biceps'],'barbell-row':['upperback lats','reardelts biceps lowerback'],'one-arm-dumbbell-row':['lats upperback','biceps reardelts'],'seated-cable-row':['upperback lats','biceps reardelts'],'band-row':['upperback','lats biceps reardelts'],
 'face-pull':['reardelts','upperback traps'],'band-pull-apart':['reardelts upperback','traps'],'dumbbell-curl':['biceps','forearms'],
 'plank':['abs','obliques delts'],'side-plank':['obliques','abs delts'],'dead-bug':['abs','obliques'],'pallof-press':['obliques','abs'],'hanging-knee-raise':['abs','obliques forearms'],'bird-dog':['lowerback abs','glutes'],
-'farmer-carry':['forearms traps','abs obliques'],'bike-or-rower-intervals':['quads glutes','hamstrings calves lats'],'mountain-climbers':['abs','delts quads'],'high-knee-march':['quads abs','calves'],'burpee':['quads chest','delts triceps abs']};
+'farmer-carry':['forearms traps','abs obliques'],'bike-or-rower-intervals':['quads glutes','hamstrings calves lats'],'mountain-climbers':['abs','delts quads'],'high-knee-march':['quads abs','calves'],'burpee':['quads chest','delts triceps abs'],
+'seated-dumbbell-shoulder-press':['delts','triceps traps'],'arnold-press':['delts','triceps'],'front-raise':['frontdelts','delts chest'],'upright-row':['delts traps','biceps forearms'],
+'rear-delt-fly':['reardelts upperback','traps'],'straight-arm-pulldown':['lats','triceps abs'],'chest-supported-dumbbell-row':['upperback lats','reardelts biceps'],'rack-pull':['upperback traps glutes','hamstrings lowerback forearms']};
 const KW:[RegExp,string][]=[[/rear del|rotator/,'reardelts'],[/front del/,'frontdelts'],[/shoulder|delt/,'delts'],[/chest|pec/,'chest'],[/tricep/,'triceps'],[/bicep/,'biceps'],[/forearm|grip/,'forearms'],[/oblique/,'obliques'],[/\babs\b|core|abdom/,'abs'],[/quad/,'quads'],[/glute/,'glutes'],[/hamstring/,'hamstrings'],[/calf|calves/,'calves'],[/adductor|inner thigh/,'adductors'],[/\blats?\b/,'lats'],[/upper back|mid back|rhomboid/,'upperback'],[/trap/,'traps'],[/lower back|erector/,'lowerback'],[/\bback\b/,'lats upperback'],[/full body/,'quads glutes chest lats abs']];
 export type Mus={p:string[];s:string[]};
 export function musFor(name:string,text?:string):Mus{
@@ -79,5 +90,12 @@ export function musFor(name:string,text?:string):Mus{
   const t=String(text||name).toLowerCase(),out:string[]=[];
   t.split(',').forEach(part=>{for(const [re,k] of KW){if(re.test(part)){k.split(' ').forEach(x=>{if(!out.includes(x))out.push(x)});break}}});
   return{p:out.slice(0,2),s:out.slice(2)};
+}
+// Sets x reps by experience level, like the beginner / intermediate / advanced columns in 3D muscle guides.
+const COMPOUND=['squat','hinge','lunge','hpush','vpush','hpull','vpull'];
+export function levelRx(m:Move):[string,string][]|null{
+  if(COMPOUND.includes(m.pat))return[['beginner','3 × 10–12'],['intermediate','3–4 × 8–10'],['advanced','4 × 6–10']];
+  if(['delt','rear','fly','tri','bi','calf','glute'].includes(m.pat))return[['beginner','2–3 × 12–15'],['intermediate','3 × 10–15'],['advanced','4 × 10–15']];
+  return null;
 }
 export const ytURL=(name:string)=>'https://www.youtube.com/results?search_query='+encodeURIComponent(name+' exercise proper form');

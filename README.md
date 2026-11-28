@@ -10,7 +10,7 @@ Built on Expo SDK 58 with Expo Router, React Native 0.88 and TypeScript.
 |---|---|
 | **Build** | Prompt the coach, answer follow-up questions, get a single session or a weekly plan |
 | **Workout** | Today's session with tap-to-check sets, auto rest timer, form cues, video links, weekly plan and history |
-| **Movements** | 47 exercises with muscle maps, gear filter and injury warnings. Tap one to open a live **3D mannequin** doing the rep, with working muscles in red |
+| **Movements** | 55 exercises with muscle maps, gear filter and injury warnings. Tap one to open a live **3D mannequin** doing the rep, with working muscles in red, plus sets × reps for your level |
 | **Stats** | Weight, BMI, maintenance calories, protein range, weight trend chart, weekly workouts, muscles trained |
 | **Account** | Profile, lb/kg toggle, goal, schedule, injuries, equipment. Everything is saved on the phone |
 

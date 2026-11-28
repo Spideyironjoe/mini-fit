@@ -13,8 +13,8 @@ export function Screen({ children, scroll = true, pad = true }: { children: Reac
   return <View style={{ flex: 1, backgroundColor: C.bg }}>{scroll ? <ScrollView keyboardShouldPersistTaps="handled">{inner}</ScrollView> : inner}</View>;
 }
 
-export const H1 = ({ children, style }: { children: React.ReactNode; style?: TextStyle }) => <Text style={[s.h1, style]}>{children}</Text>;
-export const H2 = ({ children, style }: { children: React.ReactNode; style?: TextStyle }) => <Text style={[s.h2, style]}>{children}</Text>;
+export const H1 = ({ children, style }: { children: React.ReactNode; style?: TextStyle }) => <Text accessibilityRole="header" style={[s.h1, style]}>{children}</Text>;
+export const H2 = ({ children, style }: { children: React.ReactNode; style?: TextStyle }) => <Text accessibilityRole="header" style={[s.h2, style]}>{children}</Text>;
 export const H3 = ({ children, style }: { children: React.ReactNode; style?: TextStyle }) => <Text style={[s.h3, style]}>{children}</Text>;
 export const T = ({ children, style, mut, sm, b }: { children: React.ReactNode; style?: TextStyle | TextStyle[]; mut?: boolean; sm?: boolean; b?: boolean }) =>
   <Text style={[s.t, mut && { color: C.mut }, sm && { fontSize: 14 }, b && { fontFamily: F.semi }, style as any]}>{children}</Text>;
@@ -23,28 +23,33 @@ export function Card({ children, style, i = 0, glow }: { children: React.ReactNo
   return <Animated.View entering={FadeInDown.delay(i * 70).duration(420)} style={[s.card, glow && s.glow, style]}>{children}</Animated.View>;
 }
 
-export function Btn({ title, onPress, kind = 'default', small, disabled, style }: { title: string; onPress?: () => void; kind?: 'red' | 'default' | 'ghost'; small?: boolean; disabled?: boolean; style?: ViewStyle }) {
+// `title` is shown in capitals but read to screen readers as written; `label`/`hint` override or add detail.
+export function Btn({ title, onPress, kind = 'default', small, disabled, style, label, hint, link }: { title: string; onPress?: () => void; kind?: 'red' | 'default' | 'ghost'; small?: boolean; disabled?: boolean; style?: ViewStyle; label?: string; hint?: string; link?: boolean }) {
   return (
     <Pressable disabled={disabled} onPress={() => { tap(); onPress?.(); }}
+      accessibilityRole={link ? 'link' : 'button'} accessibilityLabel={label || title.replace(/\s*↗$/, '')} accessibilityHint={hint || (link ? 'Opens in your browser' : undefined)} aria-disabled={!!disabled}
       style={({ pressed }) => [s.btn, kind === 'red' && s.btnRed, kind === 'ghost' && s.btnGhost, small && s.btnSm, disabled && { opacity: .5 }, pressed && { transform: [{ scale: .97 }], opacity: .9 }, style]}>
       <Text style={[s.btnT, small && { fontSize: 16 }]}>{title.toUpperCase()}</Text>
     </Pressable>
   );
 }
 
-export function Pill({ label, on, onPress, big }: { label: string; on: boolean; onPress: () => void; big?: boolean }) {
+// role: 'radio' inside a Seg (pick one), 'checkbox' inside Chips (pick any), otherwise a toggle button.
+export function Pill({ label, on, onPress, big, role = 'button', a11y }: { label: string; on: boolean; onPress: () => void; big?: boolean; role?: 'radio' | 'checkbox' | 'button'; a11y?: string }) {
   return (
-    <Pressable onPress={() => { tap(); onPress(); }} style={({ pressed }) => [s.pill, big && s.pillBig, on && s.pillOn, pressed && { transform: [{ scale: .96 }] }]}>
+    <Pressable onPress={() => { tap(); onPress(); }} accessibilityRole={role} accessibilityLabel={a11y || label}
+      aria-selected={role === 'button' ? on : undefined} aria-checked={role === 'button' ? undefined : on} style={({ pressed }) => [s.pill, big && s.pillBig, on && s.pillOn, pressed && { transform: [{ scale: .96 }] }]}>
       <Text style={[s.pillT, big && s.pillBigT, on && { color: '#fff' }]}>{big ? label.toUpperCase() : label}</Text>
     </Pressable>
   );
 }
 
-export function Seg({ opts, value, onChange, big }: { opts: [string, string][]; value: string | null; onChange: (v: string) => void; big?: boolean }) {
-  return <View style={s.wrap}>{opts.map(([v, l]) => <Pill key={v} label={l} big={big} on={value === v} onPress={() => onChange(v)} />)}</View>;
+// Each option is [value, shown text, optional screen-reader text].
+export function Seg({ opts, value, onChange, big, label }: { opts: ([string, string] | [string, string, string])[]; value: string | null; onChange: (v: string) => void; big?: boolean; label?: string }) {
+  return <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel={label}>{opts.map(([v, l, a]) => <Pill key={v} role="radio" label={l} a11y={a} big={big} on={value === v} onPress={() => onChange(v)} />)}</View>;
 }
-export function Chips({ opts, value, onChange }: { opts: [string, string][]; value: string[]; onChange: (v: string[]) => void }) {
-  return <View style={s.wrap}>{opts.map(([v, l]) => <Pill key={v} label={l} on={value.includes(v)} onPress={() => onChange(value.includes(v) ? value.filter(x => x !== v) : [...value, v])} />)}</View>;
+export function Chips({ opts, value, onChange, label }: { opts: [string, string][]; value: string[]; onChange: (v: string[]) => void; label?: string }) {
+  return <View style={s.wrap} accessibilityLabel={label}>{opts.map(([v, l]) => <Pill key={v} role="checkbox" label={l} on={value.includes(v)} onPress={() => onChange(value.includes(v) ? value.filter(x => x !== v) : [...value, v])} />)}</View>;
 }
 
 export const Tag = ({ label, red }: { label: string; red?: boolean }) => <View style={[s.tag, red && { backgroundColor: C.redd }]}><Text style={[s.tagT, red && { color: C.red2 }]}>{label}</Text></View>;
@@ -53,7 +58,7 @@ export function Field({ label, style, ...p }: TextInputProps & { label?: string 
   return (
     <View style={{ marginBottom: 14, flex: (style as any)?.flex }}>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput placeholderTextColor="#6c6c74" {...p} style={[s.input, p.multiline && { minHeight: 90, textAlignVertical: 'top' }, style]} />
+      <TextInput placeholderTextColor="#6c6c74" accessibilityLabel={label || p.placeholder} {...p} style={[s.input, p.multiline && { minHeight: 90, textAlignVertical: 'top' }, style]} />
     </View>
   );
 }

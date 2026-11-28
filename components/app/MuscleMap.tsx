@@ -38,6 +38,9 @@ function Figure({ front, P, S, id }: { front: boolean; P: string[]; S: string[];
   );
 }
 
+const SAY: Record<string, string> = { frontdelts: 'front shoulders', reardelts: 'rear shoulders', delts: 'shoulders', upperback: 'upper back', lowerback: 'lower back', abs: 'abs', lats: 'lats' };
+const sayMuscle = (k: string) => SAY[k] || k;
+
 export default function MuscleMap({ name, text, height = 220 }: { name: string; text?: string; height?: number }) {
   const id = 'm' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const { p, s } = musFor(name, text);
@@ -48,13 +51,14 @@ export default function MuscleMap({ name, text, height = 220 }: { name: string; 
   const back = pf && pb ? VB.includes(p[0]) : (() => { const sc = (L: string[]) => p.filter(x => L.includes(x)).length * 2 + s.filter(x => L.includes(x)).length; return sc(VB) > sc(VF); })();
   const vb = both ? '27 93 90 112' : zone === 'full' ? `4 ${y} 92 ${hh}` : `-4 ${y} 108 ${hh}`;
   return (
-    <View style={{ width: '100%', height }}>
+    <View style={{ width: '100%', height }} accessible accessibilityRole="image"
+      accessibilityLabel={`Muscle map. Main: ${p.map(sayMuscle).join(', ') || 'none'}${s.length ? `. Also works: ${s.map(sayMuscle).join(', ')}` : ''}`}>
     <Svg width="100%" height={height} viewBox={vb}>
       <Defs>
-        <LinearGradient id={id + 'K'} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#ffffff" /><Stop offset=".5" stopColor="#dedee2" /><Stop offset="1" stopColor="#a7a7ae" /></LinearGradient>
-        <RadialGradient id={id + 'I'} cx=".33" cy=".28" r=".9"><Stop offset="0" stopColor="#ffffff" /><Stop offset=".45" stopColor="#e2e2e6" /><Stop offset="1" stopColor="#a3a3aa" /></RadialGradient>
-        <RadialGradient id={id + 'P'} cx=".33" cy=".28" r=".9"><Stop offset="0" stopColor="#ffb394" /><Stop offset=".42" stopColor="#f0532e" /><Stop offset="1" stopColor="#ad1a0c" /></RadialGradient>
-        <RadialGradient id={id + 'S'} cx=".33" cy=".28" r=".9"><Stop offset="0" stopColor="#ffd9cc" /><Stop offset=".5" stopColor="#f09c86" /><Stop offset="1" stopColor="#c4604b" /></RadialGradient>
+        <LinearGradient id={id + 'K'} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#ffffff" /><Stop offset="0.5" stopColor="#dedee2" /><Stop offset="1" stopColor="#a7a7ae" /></LinearGradient>
+        <RadialGradient id={id + 'I'} cx="0.33" cy="0.28" r="0.9"><Stop offset="0" stopColor="#ffffff" /><Stop offset="0.45" stopColor="#e2e2e6" /><Stop offset="1" stopColor="#a3a3aa" /></RadialGradient>
+        <RadialGradient id={id + 'P'} cx="0.33" cy="0.28" r="0.9"><Stop offset="0" stopColor="#ffb394" /><Stop offset="0.42" stopColor="#f0532e" /><Stop offset="1" stopColor="#ad1a0c" /></RadialGradient>
+        <RadialGradient id={id + 'S'} cx="0.33" cy="0.28" r="0.9"><Stop offset="0" stopColor="#ffd9cc" /><Stop offset="0.5" stopColor="#f09c86" /><Stop offset="1" stopColor="#c4604b" /></RadialGradient>
         <RadialGradient id={id + 'F'}><Stop offset="0" stopColor="#000" stopOpacity={0.28} /><Stop offset="1" stopColor="#000" stopOpacity={0} /></RadialGradient>
         <ClipPath id={id + 'C'}><Rect x={30.5} y={96} width={39} height={112} /></ClipPath>
       </Defs>

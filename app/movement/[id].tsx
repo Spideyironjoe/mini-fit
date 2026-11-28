@@ -6,8 +6,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Demo3D from '@/components/app/Demo3D';
 import MuscleMap from '@/components/app/MuscleMap';
 import { Btn, Card, H1, H2, Seg, T, Tag } from '@/components/app/ui';
-import { GROUPS, INJ, LIB, eqLabel, eqOK, lab, ytURL } from '@/lib/data';
-import { useStore } from '@/lib/store';
+import { GROUPS, INJ, LEVELS, LIB, eqLabel, eqOK, lab, levelRx, ytURL } from '@/lib/data';
+import LiftHistory from '@/components/app/LiftHistory';
+import { liftsFor, useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 
 export default function MovementDetail() {
@@ -18,6 +19,7 @@ export default function MovementDetail() {
   const [view, setView] = useState('demo');
   if (!m) return <View style={{ flex: 1, backgroundColor: C.bg, padding: 16 }}><T>Exercise not found.</T></View>;
   const hit = m.avoid.filter(a => p.injuries.includes(a));
+  const rx = levelRx(m);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
@@ -37,6 +39,25 @@ export default function MovementDetail() {
         {hit.length > 0 && <Text style={st.caut}>Caution for your {hit.map(h => lab(INJ, h).toLowerCase()).join(' and ')}{m.swap ? '. Try: ' + m.swap : ''}</Text>}
       </Animated.View>
 
+      <LiftHistory lifts={liftsFor(state.log.lifts || [], m.name)} p={p} bw={m.eq === ''} />
+      {rx && (
+        <Card i={2}>
+          <H2>Sets × reps by level</H2>
+          <View style={st.lv}>
+            {rx.map(([k, v]) => {
+              const me = k === p.level;
+              return (
+                <View key={k} style={[st.lvB, me && st.lvMe]}>
+                  <Text style={[st.lvK, me && { color: '#ffe0e3' }]}>{lab(LEVELS, k)}</Text>
+                  <Text style={st.lvV}>{v}</Text>
+                  {me && <Text style={st.lvYou}>Your level</Text>}
+                </View>
+              );
+            })}
+          </View>
+          <T mut sm style={{ marginTop: 8 }}>Rest about 2 minutes between sets on big lifts and 60–90 seconds on smaller ones. Stop each set with 1–2 good reps left.</T>
+        </Card>
+      )}
       <Card i={2}>
         <H2>Form cues</H2>
         {m.cues.map((c, i) => <View key={i} style={st.li}><Text style={st.num}>{i + 1}</Text><T style={{ flex: 1 }}>{c}</T></View>)}
@@ -46,7 +67,7 @@ export default function MovementDetail() {
         {m.mistakes.map((c, i) => <T key={i} style={{ marginBottom: 6 }}>• {c}</T>)}
         {m.swap ? <><H2 style={{ marginTop: 12 }}>Easier or safer swap</H2><T>{m.swap}</T></> : null}
       </Card>
-      <Btn kind="red" title="Watch a video demo ↗" style={{ marginTop: 16 }} onPress={() => Linking.openURL(ytURL(m.name))} />
+      <Btn kind="red" link title="Watch a video demo ↗" style={{ marginTop: 16 }} onPress={() => Linking.openURL(ytURL(m.name))} />
     </ScrollView>
   );
 }
@@ -55,5 +76,11 @@ const st = StyleSheet.create({
   tile: { height: 380, borderRadius: 12, overflow: 'hidden', justifyContent: 'center' },
   caut: { color: C.red2, fontFamily: F.semi, fontSize: 15 },
   li: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', marginBottom: 10 },
+  lv: { flexDirection: 'row', gap: 8 },
+  lvB: { flex: 1, backgroundColor: C.bg, borderRadius: 10, padding: 10, borderWidth: 1, borderColor: C.line },
+  lvMe: { backgroundColor: C.red, borderColor: C.red },
+  lvK: { fontFamily: F.semi, fontSize: 13, color: C.mut },
+  lvV: { fontFamily: F.head, fontSize: 20, color: C.ink, marginTop: 4 },
+  lvYou: { fontFamily: F.body, fontSize: 12, color: '#ffe0e3', marginTop: 2 },
   num: { fontFamily: F.head, fontSize: 22, color: C.red2, width: 20 },
 });

@@ -47,15 +47,15 @@ export default function Account() {
           <Field label="Age" value={f.age} onChangeText={v => set('age', v)} keyboardType="number-pad" style={{ flex: 1 }} />
         </View>
         <Label>Sex <Text style={{ color: C.mut }}>(only used for the calorie estimate)</Text></Label>
-        <Seg opts={[['male', 'Male'], ['female', 'Female'], ['', 'Skip']]} value={f.sex} onChange={v => set('sex', v)} />
+        <Seg label="Sex" opts={[['male', 'Male'], ['female', 'Female'], ['', 'Skip']]} value={f.sex} onChange={v => set('sex', v)} />
         <View style={{ height: 16 }} />
         <Label>Units</Label>
-        <Seg opts={[['imperial', 'lb · ft/in'], ['metric', 'kg · cm']]} value={f.units} onChange={switchUnits} />
+        <Seg label="Units" opts={[['imperial', 'lb · ft/in', 'Pounds, feet and inches'], ['metric', 'kg · cm', 'Kilograms and centimetres']]} value={f.units} onChange={switchUnits} />
         <View style={{ height: 16 }} />
         {f.units === 'imperial' ? (
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Field label="Height (ft)" value={f.ft} onChangeText={v => set('ft', v)} keyboardType="number-pad" style={{ flex: 1 }} />
-            <Field label="(in)" value={f.inch} onChangeText={v => set('inch', v)} keyboardType="number-pad" style={{ flex: 1 }} />
+            <Field label="(in)" accessibilityLabel="Height, inches" value={f.inch} onChangeText={v => set('inch', v)} keyboardType="number-pad" style={{ flex: 1 }} />
             <Field label="Weight (lb)" value={f.lb} onChangeText={v => set('lb', v)} keyboardType="decimal-pad" style={{ flex: 1.3 }} />
           </View>
         ) : (
@@ -68,22 +68,22 @@ export default function Account() {
 
       <Card i={2}>
         <H2>Goal</H2>
-        <Seg big opts={GOALS} value={f.goal} onChange={v => set('goal', v)} />
+        <Seg big label="Goal" opts={GOALS} value={f.goal} onChange={v => set('goal', v)} />
         <View style={{ height: 16 }} />
         <Label>Experience</Label>
-        <Seg opts={LEVELS} value={f.level} onChange={v => set('level', v)} />
+        <Seg label="Experience" opts={LEVELS} value={f.level} onChange={v => set('level', v)} />
         <View style={{ height: 16 }} />
         <Label>Days per week</Label>
-        <Seg opts={[1, 2, 3, 4, 5, 6, 7].map(d => [String(d), String(d)])} value={String(f.days)} onChange={v => set('days', v)} />
+        <Seg label="Training days per week" opts={[1, 2, 3, 4, 5, 6, 7].map(d => [String(d), String(d)])} value={String(f.days)} onChange={v => set('days', v)} />
         <View style={{ height: 16 }} />
         <Label>Usual session</Label>
-        <Seg opts={[20, 30, 45, 60, 75, 90].map(m => [String(m), m + ' min'])} value={String(f.minutes)} onChange={v => set('minutes', v)} />
+        <Seg label="Usual session length" opts={[20, 30, 45, 60, 75, 90].map(m => [String(m), m + ' min'])} value={String(f.minutes)} onChange={v => set('minutes', v)} />
       </Card>
 
       <Card i={3}>
         <H2>Injuries and limits</H2>
         <T mut sm style={{ marginBottom: 12 }}>Pick anything that hurts or limits you. The coach avoids loading it and gives safer swaps.</T>
-        <Chips opts={INJ} value={f.injuries} onChange={v => set('injuries', v)} />
+        <Chips label="Injuries" opts={INJ} value={f.injuries} onChange={v => set('injuries', v)} />
         <View style={{ height: 14 }} />
         <Field label="Details" value={f.injuryNotes} onChangeText={v => set('injuryNotes', v)} multiline placeholder="e.g. left knee hurts on deep squats, fine on bike" />
       </Card>
@@ -96,7 +96,7 @@ export default function Account() {
           <Btn small title="Home dumbbells" onPress={() => set('equipment', PRESETS.home)} />
           <Btn small title="Full gym" onPress={() => set('equipment', PRESETS.gym)} />
         </View>
-        <Chips opts={EQUIP} value={f.equipment} onChange={v => set('equipment', v)} />
+        <Chips label="Equipment you have" opts={EQUIP} value={f.equipment} onChange={v => set('equipment', v)} />
         <View style={{ height: 14 }} />
         <Field label="Other notes for your coach" value={f.other} onChangeText={v => set('other', v)} multiline placeholder="e.g. play basketball, want to jump higher" />
       </Card>
@@ -107,7 +107,7 @@ export default function Account() {
       <Card i={5} style={{ borderColor: '#4a1218', marginTop: 28 }}>
         <H2>Reset</H2>
         <T mut sm style={{ marginBottom: 12 }}>Erase your profile, workouts, plan and logs from this phone.</T>
-        <Btn small title="Erase all data" onPress={() => Alert.alert('Erase everything?', "This can't be undone.", [{ text: 'Cancel', style: 'cancel' }, { text: 'Erase', style: 'destructive', onPress: reset }])} />
+        <Btn small title="Erase all data" hint="Deletes your profile, workouts and logs from this phone" onPress={() => Alert.alert('Erase everything?', "This can't be undone.", [{ text: 'Cancel', style: 'cancel' }, { text: 'Erase', style: 'destructive', onPress: reset }])} />
       </Card>
     </Screen>
   );

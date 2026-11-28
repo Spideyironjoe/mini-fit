@@ -33,7 +33,7 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <Stack screenOptions={{ contentStyle: { backgroundColor: C.bg } }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="movement/[id]" options={{ title: '', headerTransparent: false, headerStyle: { backgroundColor: C.bg }, headerTintColor: C.ink, headerTitleStyle: { fontFamily: F.headB } }} />
+          <Stack.Screen name="movement/[id]" options={{ title: '', headerBackTitle: 'Back', headerTransparent: false, headerStyle: { backgroundColor: C.bg }, headerTintColor: C.ink, headerTitleStyle: { fontFamily: F.headB } }} />
         </Stack>
       </ThemeProvider>
     </StoreProvider>

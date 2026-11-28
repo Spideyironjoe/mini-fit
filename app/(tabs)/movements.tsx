@@ -35,13 +35,13 @@ export default function Movements() {
             <H1>Movement guide</H1>
             <T mut style={{ marginTop: 8, marginBottom: 14 }}>Tap a lift to watch it in 3D, see the muscles it hits, and get form cues, common mistakes and safer swaps.</T>
             <Field value={q} onChangeText={setQ} placeholder="Search by exercise or muscle" autoCorrect={false} />
-            <Seg opts={GROUPS} value={grp} onChange={setGrp} />
+            <Seg label="Muscle group" opts={GROUPS} value={grp} onChange={setGrp} />
             <View style={st.row}>
               <View style={{ flexDirection: 'row', gap: 14 }}>
                 <View style={st.key}><View style={[st.sw, { backgroundColor: '#f0532e' }]} /><T sm mut>Main target</T></View>
                 <View style={st.key}><View style={[st.sw, { backgroundColor: '#f4ae9b' }]} /><T sm mut>Also works</T></View>
               </View>
-              <View style={st.key}><T sm b>My gear</T><Switch value={mine} onValueChange={v => { tap(); setMine(v); }} trackColor={{ true: C.red, false: C.s3 }} thumbColor="#fff" /></View>
+              <View style={st.key}><T sm b>My gear</T><Switch accessibilityLabel="Only show exercises for my gear" value={mine} onValueChange={v => { tap(); setMine(v); }} trackColor={{ true: C.red, false: C.s3 }} thumbColor="#fff" /></View>
             </View>
           </View>
         }
@@ -51,6 +51,8 @@ export default function Movements() {
           return (
             <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 50).duration(380)} style={{ flex: 1 }}>
               <Pressable onPress={() => { tap(); router.push({ pathname: '/movement/[id]', params: { id: m.id } }); }}
+                accessibilityRole="button" accessibilityHint="Opens the 3D demo and form tips"
+                accessibilityLabel={`${m.name}. ${m.muscles}. ${eqLabel(m.eq)}${eqOK(m, p.equipment) ? '' : ', not in your gear'}${hit.length ? `. Caution for your ${hit.map(h => lab(INJ, h).toLowerCase()).join(' and ')}` : ''}`}
                 style={({ pressed }) => [st.card, pressed && { transform: [{ scale: .97 }], borderColor: '#3a3a42' }]}>
                 <View style={st.tile}>
                   <LinearGradient colors={[C.tile1, C.tile2]} style={StyleSheet.absoluteFill} />

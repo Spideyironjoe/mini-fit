@@ -10,7 +10,7 @@ export function ik(a:P2,c:P2,l1:number,l2:number,bend:number):[P2,P2]{
   return[j,[j[0]+ex/el*l2,j[1]+ey/el*l2]];
 }
 const ST:any={hip:[106,97],t:180,ank:[110,176]};
-export type Demo={m?:'front';pr?:any;f:any[];dur?:number;hold?:number;loop?:number};
+export type Demo={m?:'front';lean?:number;pr?:any;f:any[];dur?:number;hold?:number;loop?:number};
 export const DEMOS:Record<string,Demo>={
 'back-squat':{pr:{bar:'back'},f:[{...ST,wrR:[-6,-5],eb:1},{hip:[82,140],t:142,ank:[110,176],wrR:[-6,-5],eb:1}]},
 'goblet-squat':{pr:{kb:1},f:[{...ST,wrR:[12,18]},{hip:[84,140],t:140,ank:[110,176],wrR:[14,16]}]},
@@ -58,7 +58,15 @@ export const DEMOS:Record<string,Demo>={
 'bike-or-rower-intervals':{pr:{rail:1,cable:[176,150]},f:[{hip:[70,158],t:148,ank:[132,164],ft:160,wr:[136,124]},{hip:[44,158],t:192,ank:[132,164],ft:160,wr:[50,124]}]},
 'mountain-climbers':{dur:1.2,f:[{hip:[99,140],t:114,ank:[114,164],ank2:[26,168],ft:20,ft2:20,wr:[146,176]},{hip:[99,140],t:114,ank:[26,168],ank2:[114,164],ft:20,ft2:20,wr:[146,176]}]},
 'high-knee-march':{dur:1.4,f:[{...ST,ank:[124,140],ank2:[104,176],wrR:[-12,48],wrR2:[16,40]},{...ST,ank:[104,176],ank2:[124,140],wrR:[16,40],wrR2:[-12,48]}]},
-'burpee':{loop:1,dur:4.2,f:[{hip:[106,97],t:180,ank:[110,176],ft:90,wr:[108,101]},{hip:[96,150],t:122,ank:[110,176],ft:90,wr:[144,176]},{hip:[99,140],t:114,ank:[26,168],ft:20,wr:[146,176]},{hip:[96,150],t:122,ank:[110,176],ft:90,wr:[144,176]},{hip:[106,97],t:180,ank:[110,176],ft:90,wr:[108,101]},{hip:[106,78],t:180,ank:[110,158],ft:60,wr:[110,-8]}]}
+'burpee':{loop:1,dur:4.2,f:[{hip:[106,97],t:180,ank:[110,176],ft:90,wr:[108,101]},{hip:[96,150],t:122,ank:[110,176],ft:90,wr:[144,176]},{hip:[99,140],t:114,ank:[26,168],ft:20,wr:[146,176]},{hip:[96,150],t:122,ank:[110,176],ft:90,wr:[144,176]},{hip:[106,97],t:180,ank:[110,176],ft:90,wr:[108,101]},{hip:[106,78],t:180,ank:[110,158],ft:60,wr:[110,-8]}]},
+'seated-dumbbell-shoulder-press':{pr:{db:1,box:[62,146,40,35]},f:[{hip:[86,138],t:180,ank:[128,176],wrR:[8,-5]},{hip:[86,138],t:180,ank:[128,176],wrR:[4,-54]}]},
+'arnold-press':{pr:{db:1,box:[62,146,40,35]},f:[{hip:[86,138],t:180,ank:[128,176],wrR:[16,-10],eb:1},{hip:[86,138],t:180,ank:[128,176],wrR:[4,-54]}]},
+'front-raise':{pr:{db:1},f:[{...ST,wrR:[3,54]},{...ST,wrR:[54,-6]}]},
+'upright-row':{pr:{bar:1},f:[{...ST,wrR:[5,52]},{...ST,wrR:[10,10],eb:1}]},
+'rear-delt-fly':{m:'front',lean:55,pr:{db:1},f:[{wr:[4,54]},{wr:[54,8]}]},
+'straight-arm-pulldown':{pr:{cable:[150,-24]},f:[{...ST,t:170,wrR:[38,-36]},{...ST,t:170,wrR:[6,53]}]},
+'chest-supported-dumbbell-row':{pr:{db:1,lines:[[93,128,128,93,10],[112,112,112,181,4],[94,181,132,181,4]]},f:[{hip:[86,120],t:135,ank:[74,176],wrR:[2,54]},{hip:[86,120],t:135,ank:[74,176],wrR:[-14,24]}]},
+'rack-pull':{pr:{bar:1},f:[{hip:[94,110],t:138,ank:[110,176],wrR:[2,54]},{hip:[104,97],t:180,ank:[110,176],wrR:[5,54]}]}
 };
 export function lerpPose(A:any,B:any,s:number){const o:any={};for(const k of new Set([...Object.keys(A),...Object.keys(B)])){const a=A[k],b=B[k];if(a===undefined)o[k]=b;else if(b===undefined)o[k]=a;else if(Array.isArray(a))o[k]=a.map((v:number,i:number)=>v+(b[i]-v)*s);else if(typeof a==='number')o[k]=a+(b-a)*s;else o[k]=a}return o}
 export function poseAt(id:string,s:number){const D=DEMOS[id],f=D.f;if(D.loop){const n=f.length,x=(s%1)*n,i=Math.floor(x),l=x-i,e=(1-Math.cos(Math.PI*l))/2;return lerpPose(f[i],f[(i+1)%n],e)}return lerpPose(f[0],f[1],s)}

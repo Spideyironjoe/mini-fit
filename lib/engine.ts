@@ -9,7 +9,10 @@ export type Workout = {
   id: string; title: string; summary: string; durationMin: number; focus: string[];
   warmup: Item[]; blocks: Block[]; cooldown: Item[]; safety: string[];
   source: 'ai' | 'rules'; prompt: string; created: number; done: Record<string, boolean[]>;
+  // Weight (kg) and reps typed in for each set, keyed like `done` ("block-exercise").
+  entries?: Record<string, SetEntry[]>;
 };
+export type SetEntry = { kg: number | null; reps: number | null };
 export type PlanDay = { day: string; rest: boolean; title: string; focus: string[]; minutes: number; exercises: { name: string; sets: number; reps: string }[] };
 export type Plan = { id: string; title: string; summary: string; days: PlanDay[]; source: 'ai' | 'rules'; prompt: string; created: number };
 export type Question = { q: string; options: string[]; multi: boolean };

@@ -6,12 +6,12 @@ import type { Anchor, Joints } from './demos';
 
 const V = () => new THREE.Vector3();
 const _a = V(), _b = V(), _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion();
-const COLS = { base: new THREE.Color('#ededf1'), p: new THREE.Color('#e8401f'), s: new THREE.Color('#f2a088') };
+const COLS = { base: new THREE.Color('#f3f0ec'), p: new THREE.Color('#ff4a1c'), s: new THREE.Color('#ffa27c') };
 
-const M_DARK = new THREE.MeshStandardMaterial({ color: '#45454e', roughness: 0.45, metalness: 0.15 });
-const M_PAD = new THREE.MeshStandardMaterial({ color: '#3c3c44', roughness: 0.7 });
-const M_BOX = new THREE.MeshStandardMaterial({ color: '#9c9ca6', roughness: 0.65 });
-const M_CHROME = new THREE.MeshStandardMaterial({ color: '#d4d4dc', roughness: 0.3, metalness: 0.35 });
+const M_DARK = new THREE.MeshStandardMaterial({ color: '#4a4b55', roughness: 0.38, metalness: 0.3 });
+const M_PAD = new THREE.MeshStandardMaterial({ color: '#45464f', roughness: 0.6 });
+const M_BOX = new THREE.MeshStandardMaterial({ color: '#5a5b66', roughness: 0.55 });
+const M_CHROME = new THREE.MeshStandardMaterial({ color: '#e6e6ee', roughness: 0.22, metalness: 0.6 });
 const M_BAND = new THREE.MeshStandardMaterial({ color: '#d2452c', roughness: 0.6 });
 const M_CABLE = new THREE.MeshStandardMaterial({ color: '#3a3a42', roughness: 0.5, metalness: 0.4 });
 const shadowed = <T extends THREE.Object3D>(m: T) => { m.castShadow = true; m.receiveShadow = true; return m; };
@@ -43,6 +43,19 @@ function setRod(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
   m.position.copy(mid); m.scale.set(1, Math.max(l, 1e-4), 1); m.quaternion.setFromUnitVectors(V().set(0, 1, 0), d.normalize());
 }
 
+// Glossy porcelain body. Working muscles (the orange vertex colors) also glow softly.
+function skinMaterial() {
+  const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.28, sheen: 0.5, sheenColor: new THREE.Color('#cfe0ff'), sheenRoughness: 0.5 });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef USE_COLOR
+      float glow = clamp((vColor.r - vColor.b) * 1.8, 0.0, 1.0);
+      totalEmissiveRadiance += vec3(1.0, 0.32, 0.1) * glow * 0.95;
+#endif`);
+  };
+  return m;
+}
+
 type Dl = { x: number; y: number };
 export type Props = { g: THREE.Group; dyn: any; dl: Dl };
 
@@ -57,8 +70,8 @@ export class Rig {
       if (o.isBone) this.bones[o.name.replace(/^mixamorig:?/, '')] = o;
       if (o.isMesh) {
         o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-        if (String(o.material?.name).includes('Joints')) o.material = new THREE.MeshStandardMaterial({ color: '#c4c4cb', roughness: 0.42, metalness: 0.05 });
-        else { this.surf = o; o.material = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.48, metalness: 0.02 }); }
+        if (String(o.material?.name).includes('Joints')) o.material = new THREE.MeshPhysicalMaterial({ color: '#2b2c33', roughness: 0.35, metalness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.25 });
+        else { this.surf = o; o.material = skinMaterial(); }
       }
     });
     for (const [n, b] of Object.entries(this.bones)) this.rest[n] = b.quaternion.clone();
@@ -161,8 +174,10 @@ export class Rig {
     const hw = this.wp('Hips'); this.placeHips(hw.x + off.x, hw.y + off.y);
     return off;
   }
-  poseFront(wr: number[]) {
+  poseFront(wr: number[], lean = 0) {
     this.reset();
+    // Optional forward hinge (degrees) for bent-over moves like rear delt flies.
+    if (lean) { const DR = Math.PI / 180, t = V().set(Math.sin(lean * DR), Math.cos(lean * DR), 0); this.aim('Spine', 'Neck', t); this.aim('Neck', 'HeadTop_End', t); }
     const L = 56, [dx, dy] = wr, len = Math.min(L, Math.hypot(dx, dy)), fwd = Math.sqrt(Math.max(0, L * L - len * len));
     const dR = V().set(fwd, -dy, dx).normalize(), dL = V().set(fwd, -dy, -dx).normalize(), down = V().set(0, -1, 0);
     this.aim('RightUpLeg', 'RightLeg', V().set(0, -1, 0.06).normalize()); this.aim('LeftUpLeg', 'LeftLeg', V().set(0, -1, -0.06).normalize());
