@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgGrad, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { Btn, Card, Field, H1, H2, H3, Screen, T } from '@/components/app/ui';
+import WeekSummary from '@/components/app/WeekSummary';
 import { localISO, fmtH, fmtW, useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 
@@ -11,6 +12,8 @@ const monday = (d: Date | string) => { const x = new Date(d); x.setHours(12, 0, 
 export default function Stats() {
   const { state, update, addWeight } = useStore();
   const p = state.profile, h = state.log.history, imp = p.units === 'imperial';
+  // Celebrate records from a workout finished today.
+  const lastH = h[h.length - 1], latestPR = lastH && lastH.date === localISO() && lastH.prs?.length ? lastH.prs : null;
   const [win, setWin] = useState('');
   const [chartW, setChartW] = useState(0);
 
@@ -25,7 +28,8 @@ export default function Stats() {
   const weeks = useMemo(() => { const out: { m: string; n: number }[] = []; for (let i = 7; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i * 7); const m = monday(d); out.push({ m, n: h.filter(x => monday(x.date + 'T12:00') === m).length }); } return out; }, [h]);
   let streak = 0; for (let i = weeks.length - 1; i >= 0; i--) { if (weeks[i].n) streak++; else if (i === weeks.length - 1) continue; else break; }
   const mx = Math.max(p.days || 1, ...weeks.map(w => w.n));
-  const cut = localISO(new Date(Date.now() - 30 * 864e5)), mc: Record<string, number> = {};
+  const d30 = new Date(); d30.setDate(d30.getDate() - 30);
+  const cut = localISO(d30), mc: Record<string, number> = {};
   h.filter(x => x.date >= cut).forEach(x => (x.focus || []).forEach(f => { mc[f] = (mc[f] || 0) + 1; }));
   const ms = Object.entries(mc).sort((a, b) => b[1] - a[1]).slice(0, 8), mm = ms.length ? ms[0][1] : 1;
 
@@ -40,7 +44,13 @@ export default function Stats() {
   return (
     <Screen>
       <H1>Your numbers</H1>
-      <T mut style={{ marginTop: 8 }}>Body stats from your profile, plus everything you've logged.</T>
+      {latestPR ? (
+        <Animated.View entering={FadeInDown.springify()} style={st.pr} accessible accessibilityLabel={`New personal record${latestPR.length > 1 ? 's' : ''}: ${latestPR.join(', ')}`}>
+          <Text style={st.prK}>★ NEW PERSONAL RECORD{latestPR.length > 1 ? 'S' : ''}</Text>
+          <Text style={st.prV}>{latestPR.join(' · ')}</Text>
+        </Animated.View>
+      ) : null}
+      <T mut style={{ marginTop: 8 }}>Body stats from your profile, plus everything you’ve logged.</T>
       <View style={st.kpis}>
         {kpis.map(([v, l], i) => (
           <Animated.View key={l} entering={FadeInDown.delay(i * 60)} style={[st.kpi, i === 0 && st.kpi0]}>
@@ -65,6 +75,8 @@ export default function Stats() {
         </View>
         <T mut sm>BMI ignores muscle, and the calorie formula is built for adults, so treat both as rough estimates.</T>
       </Card>
+
+      <WeekSummary lifts={state.log.lifts || []} p={p} />
 
       <Card i={4}>
         <H2>Training</H2>
@@ -128,14 +140,14 @@ function Macros({ m }: { m: MacroT }) {
           </View>
         ))}
       </View>
-      <T mut sm style={{ marginTop: 10 }}>Starting points, not prescriptions. Adjust by a few hundred calories if your weight trend isn't moving the way you want after 2–3 weeks.</T>
+      <T mut sm style={{ marginTop: 10 }}>Starting points, not prescriptions. Adjust by a few hundred calories if your weight trend isn’t moving the way you want after 2–3 weeks.</T>
     </View>
   );
 }
 
 function Bar({ label, n, pct, i }: { label: string; n: number; pct: number; i: number }) {
   const v = useSharedValue(0);
-  useEffect(() => { v.value = withDelay(i * 50, withTiming(pct, { duration: 700 })); }, [pct]);
+  useEffect(() => { v.set(withDelay(i * 50, withTiming(pct, { duration: 700 }))); }, [pct, i, v]);
   const a = useAnimatedStyle(() => ({ width: `${v.value * 100}%` }));
   return (
     <View style={st.bar}>
@@ -171,6 +183,9 @@ function WeightChart({ w, h, pts, unit }: { w: number; h: number; pts: { d: stri
 }
 
 const st = StyleSheet.create({
+  pr: { marginTop: 14, backgroundColor: '#2a2208', borderColor: '#ffc861', borderWidth: 1, borderRadius: 12, padding: 14 },
+  prK: { color: '#ffc861', fontFamily: F.headB, fontSize: 14, letterSpacing: 0.5 },
+  prV: { color: C.ink, fontFamily: F.head, fontSize: 24, marginTop: 4 },
   kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 },
   kpi: { width: '48%', flexGrow: 1, backgroundColor: C.s1, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 14 },
   kpi0: { width: '100%', backgroundColor: C.red, borderColor: C.red },

@@ -2,8 +2,8 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
 import Demo3D from '@/components/app/Demo3D';
+import TileBg from '@/components/app/TileBg';
 import MuscleMap from '@/components/app/MuscleMap';
 import { Btn, Card, H1, H2, Seg, T, Tag } from '@/components/app/ui';
 import { GROUPS, INJ, LEVELS, LIB, eqLabel, eqOK, lab, levelRx, ytURL } from '@/lib/data';
@@ -26,7 +26,7 @@ export default function MovementDetail() {
       <Stack.Screen options={{ title: m.name }} />
       <Animated.View entering={FadeIn.duration(400)}>
         {view === 'demo' ? <Demo3D id={m.id} height={380} /> : (
-          <View style={st.tile}><LinearGradient colors={[C.tile1, C.tile2]} style={StyleSheet.absoluteFill} /><MuscleMap name={m.name} height={360} /></View>
+          <View style={st.tile}><TileBg /><MuscleMap name={m.name} height={360} /></View>
         )}
       </Animated.View>
       <View style={{ marginTop: 12 }}><Seg opts={[['demo', '3D demo'], ['mus', 'Muscles']]} value={view} onChange={setView} /></View>

@@ -6,7 +6,7 @@ import { fmtH, fmtW, profileDone, useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
@@ -28,7 +28,9 @@ export default function Build() {
   const [note, setNote] = useState('');
   const [replaceWarn, setReplaceWarn] = useState(false);
 
-  useEffect(() => { if (params.prompt) { setMode('session'); setPrompt(String(params.prompt)); setStep(1); } }, [params.prompt]);
+  // A plan day's "Start this day" passes its prompt in; load it once per new prompt.
+  const [seenPrompt, setSeenPrompt] = useState<string | undefined>(undefined);
+  if (params.prompt && params.prompt !== seenPrompt) { setSeenPrompt(params.prompt); setMode('session'); setPrompt(String(params.prompt)); setStep(1); }
 
   const text = prompt.trim() || (mode === 'week' ? 'Build me a weekly plan for my goal' : 'Build me a good workout for my goal today');
 

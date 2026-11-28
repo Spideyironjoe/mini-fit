@@ -7,8 +7,9 @@ export type Profile = {
   units: 'imperial' | 'metric'; name: string; age: number | null; sex: '' | 'male' | 'female';
   heightCm: number | null; weightKg: number | null; goal: string; level: string; days: number; minutes: number;
   injuries: string[]; injuryNotes: string; equipment: string[]; other: string;
+  remind?: { on: boolean; hour: number; minute: number };
 };
-export type HistoryEntry = { id: string; date: string; title: string; minutes: number; sets: number; focus: string[] };
+export type HistoryEntry = { id: string; date: string; title: string; minutes: number; sets: number; focus: string[]; prs?: string[] };
 export type Weigh = { date: string; kg: number };
 // One exercise from a finished workout: the sets you completed with weight and reps.
 export type Lift = { date: string; name: string; sets: SetEntry[] };
@@ -29,6 +30,7 @@ type Ctx = {
   update: <K extends Key>(k: K, fn: (v: State[K]) => State[K]) => void;
   addWeight: (kg: number) => void;
   reset: () => void;
+  restore: (s: State) => void;
 };
 const StoreCtx = createContext<Ctx | null>(null);
 
@@ -68,7 +70,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     KEYS.forEach(k => AsyncStorage.removeItem('minifit:' + k).catch(() => {}));
   }, []);
 
-  const value = useMemo(() => ({ ready, state, update, addWeight, reset }), [ready, state, update, addWeight, reset]);
+  // Replace everything with a backup (already validated by parseBackup) and save it.
+  const restore = useCallback((s: State) => {
+    const next: State = { profile: { ...DEFAULT.profile, ...s.profile }, work: { ...DEFAULT.work, ...s.work }, log: { ...DEFAULT.log, ...s.log } };
+    setState(next);
+    KEYS.forEach(k => AsyncStorage.setItem('minifit:' + k, JSON.stringify(next[k])).catch(() => {}));
+  }, []);
+
+  const value = useMemo(() => ({ ready, state, update, addWeight, reset, restore }), [ready, state, update, addWeight, reset, restore]);
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
 
@@ -97,3 +106,14 @@ export const liftKey = (name: string) => String(name).toLowerCase().split(/[^a-z
 export const liftsFor = (lifts: Lift[], name: string) => { const k = liftKey(name); return lifts.filter(l => liftKey(l.name) === k).reverse(); };
 // Estimated one-rep max (Epley).
 export const e1rm = (kg: number, reps: number) => (reps <= 1 ? kg : kg * (1 + reps / 30));
+
+// Backups are plain JSON the user can share and paste back in.
+export const makeBackup = (s: State) => JSON.stringify({ app: 'minifit', version: 1, exported: new Date().toISOString(), ...s });
+export function parseBackup(text: string): State | null {
+  try {
+    const o = JSON.parse(text.trim());
+    if (!o || o.app !== 'minifit' || typeof o.profile !== 'object' || typeof o.log !== 'object') return null;
+    const arr = (v: any) => (Array.isArray(v) ? v : []);
+    return { profile: o.profile, work: o.work && typeof o.work === 'object' ? o.work : DEFAULT.work, log: { history: arr(o.log.history), weights: arr(o.log.weights), lifts: arr(o.log.lifts) } };
+  } catch { return null; }
+}

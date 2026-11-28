@@ -33,9 +33,13 @@ export const FIXED: Record<'session' | 'week', Question[]> = {
   ],
 };
 
+// Session length from the request/answers: "45 min", "90 minutes", "1 hour", "1.5 hrs". Clamped to 10–180.
 export function pickMin(text: string, ans: Record<string, string>, p: Profile) {
-  const m = (Object.values(ans).join(' ') + ' ' + text).match(/(\d{2,3})\s*\+?\s*min/i);
-  return m ? Math.min(180, +m[1]) : p.minutes;
+  const t = Object.values(ans).join(' ') + ' ' + text;
+  const m = t.match(/(\d+(?:\.\d+)?)\s*\+?\s*(?:min|mins|minutes?)\b/i);
+  const h = t.match(/(\d+(?:\.\d+)?|an?|one)\s*(?:hours?|hrs?|hr)\b/i);
+  const v = m ? +m[1] : h ? (/^(an?|one)$/i.test(h[1]) ? 1 : +h[1]) * 60 : null;
+  return v == null || !isFinite(v) ? p.minutes : Math.max(10, Math.min(180, Math.round(v)));
 }
 
 const TEMPL: Record<string, string[]> = {
@@ -53,7 +57,7 @@ const SORE: Record<string, string[]> = { legs: ['squat', 'hinge', 'lunge', 'glut
 export function detectFocus(t: string) {
   t = t.toLowerCase();
   if (/cardio|conditioning|hiit|circuit|fat|burn|sweat/.test(t)) return 'cardio';
-  if (/\bpush\b|chest|tricep|bench/.test(t)) return 'push';
+  if (/\bpush\b|push-?ups?|chest|tricep|bench/.test(t)) return 'push';
   if (/\bpull\b|back day|\bback\b|bicep|lats/.test(t)) return 'pull';
   if (/leg|lower|glute|quad|hamstring|squat/.test(t)) return 'lower';
   if (/upper|arm|shoulder/.test(t)) return 'upper';
@@ -131,8 +135,11 @@ export function ruleWorkout(p: Profile, text: string, ans: Record<string, string
 const DAYN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SPLIT: Record<number, string[]> = { 1: ['full'], 2: ['full', 'full'], 3: ['full', 'full', 'full'], 4: ['upper', 'lower', 'upper', 'lower'], 5: ['push', 'pull', 'lower', 'upper', 'cardio'], 6: ['push', 'pull', 'lower', 'push', 'pull', 'lower'], 7: ['push', 'pull', 'lower', 'cardio', 'push', 'pull', 'lower'] };
 const SLOTS: Record<number, number[]> = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5], 7: [0, 1, 2, 3, 4, 5, 6] };
+// Which weekdays (0 = Monday … 6 = Sunday) a plan with `days` training days uses.
+export const trainingDays = (days: number) => SLOTS[Math.max(1, Math.min(7, Math.round(+days || 3)))];
+export const DAY_NAMES = DAYN;
 export function rulePlan(p: Profile, text: string, ans: Record<string, string>): Omit<Plan, 'id' | 'source' | 'prompt' | 'created'> {
-  const d = p.days, min = pickMin(text, ans, p), split = SPLIT[d], slots = SLOTS[d];
+  const d = Math.max(1, Math.min(7, Math.round(+p.days || 3))), min = pickMin(text, ans, p), split = SPLIT[d], slots = SLOTS[d];
   const days: PlanDay[] = DAYN.map((day, i) => {
     const k = slots.indexOf(i);
     if (k < 0) return { day, rest: true, title: 'Rest', focus: [], minutes: 0, exercises: [] };
@@ -155,7 +162,7 @@ export function normWorkout(o: any, p: Profile) {
 }
 export function normPlan(o: any, p: Profile) {
   if (!o || typeof o !== 'object') return null;
-  const days: PlanDay[] = arr(o.days).slice(0, 7).map(d => ({ day: str(d?.day, 10) || 'Day', rest: !!d?.rest || !arr(d?.exercises).length, title: str(d?.title, 60) || (d?.rest ? 'Rest' : 'Training'), focus: arr(d?.focus).map(f => str(f, 30)).filter(Boolean).slice(0, 5), minutes: parseInt(d?.minutes) || p.minutes, exercises: arr(d?.exercises).map(e => ({ name: str(e?.name, 80), sets: Math.max(1, Math.min(10, parseInt(e?.sets) || 3)), reps: str(e?.reps, 30) || '10' })).filter(e => e.name).slice(0, 8) }));
+  const days: PlanDay[] = arr(o.days).slice(0, 7).map(d => ({ day: str(d?.day, 10) || 'Day', rest: !!d?.rest || !arr(d?.exercises).length, title: str(d?.title, 60) || (d?.rest ? 'Rest' : 'Training'), focus: arr(d?.focus).map(f => str(f, 30)).filter(Boolean).slice(0, 5), minutes: Math.max(10, Math.min(180, parseInt(d?.minutes) || p.minutes)), exercises: arr(d?.exercises).map(e => ({ name: str(e?.name, 80), sets: Math.max(1, Math.min(10, parseInt(e?.sets) || 3)), reps: str(e?.reps, 30) || '10' })).filter(e => e.name).slice(0, 8) }));
   if (days.filter(d => !d.rest).length < 1) return null;
   return { title: str(o.title, 80) || 'Your week', summary: str(o.summary, 400), days };
 }
@@ -169,8 +176,10 @@ export function setsDone(w: Workout) {
   w.blocks.forEach((b, bi) => b.exercises.forEach((e, ei) => { t += e.sets; d += (w.done[bi + '-' + ei] || []).filter(Boolean).length; }));
   return { d, t };
 }
+// Rest in seconds from text like "90s", "2 min", "2–3 min", "1:30", "2m". Defaults to 60.
 export function parseRest(s: string) {
   s = String(s).toLowerCase();
+  const clock = s.match(/(\d+):(\d{2})/); if (clock) return +clock[1] * 60 + +clock[2];
   const m = s.match(/(\d+(?:\.\d+)?)/); if (!m) return 60;
-  const n = +m[1]; return /min|\bm\b/.test(s) ? Math.round(n * 60) : n;
+  const n = +m[1]; return /min|\d\s*m\b/.test(s) ? Math.round(n * 60) : n;
 }

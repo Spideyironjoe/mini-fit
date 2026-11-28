@@ -3,12 +3,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Btn, Card, H1, H2, H3, Screen, T, Tag, s as ux, tap } from '@/components/app/ui';
+import TileBg from '@/components/app/TileBg';
 import MuscleMap from '@/components/app/MuscleMap';
 import { findMove, ytURL } from '@/lib/data';
 import { Exercise, SetEntry, parseRest, setsDone, uid } from '@/lib/engine';
 import { nextTarget } from '@/lib/progress';
+import { findPRs, platesPerSide, swapOptions } from '@/lib/training';
 import { Lift, Profile, fromKg, liftsFor, localISO, toKg, useStore, wUnit } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 
@@ -33,6 +34,17 @@ export default function WorkoutScreen() {
     if (nowOn && ex.rest && ex.rest !== '—') setRest(parseRest(ex.rest));
   };
 
+  // Replace exercise k with another library move, keeping the sets/reps/rest prescription.
+  const swap = (k: string, name: string) => update('work', wk => {
+    if (!wk.current) return wk;
+    const [bi, ei] = k.split('-').map(Number), m = findMove(name);
+    if (!m) return wk;
+    const blocks = wk.current.blocks.map((b, i) => i !== bi ? b : { ...b, exercises: b.exercises.map((x, j) => j !== ei ? x : { ...x, name: m.name, muscles: m.muscles, cues: m.cues, why: `Swapped in for ${x.name}.` }) });
+    const done = { ...wk.current.done }, entries = { ...wk.current.entries };
+    delete done[k]; delete entries[k];
+    return { ...wk, current: { ...wk.current, blocks, done, entries } };
+  });
+
   const setEntry = (k: string, i: number, v: Partial<SetEntry>) => update('work', wk => {
     if (!wk.current) return wk;
     const ent = [...(wk.current.entries?.[k] || [])];
@@ -53,7 +65,9 @@ export default function WorkoutScreen() {
       const sets = ent.filter((x, j) => dn[j] && x && (x.kg != null || x.reps != null));
       if (sets.length) lifts.push({ date, name: e.name, sets });
     }));
-    update('log', l => ({ ...l, history: [...l.history, { id: uid(), date, title: w.title, minutes: w.durationMin, sets: d, focus: w.focus }].slice(-300), lifts: [...(l.lifts || []), ...lifts].slice(-3000) }));
+    // Personal records: today's best set beats every earlier session of that exercise.
+    const prs = findPRs(lifts, state.log.lifts || []).map(x => x.name);
+    update('log', l => ({ ...l, history: [...l.history, { id: uid(), date, title: w.title, minutes: w.durationMin, sets: d, focus: w.focus, ...(prs.length ? { prs } : {}) }].slice(-300), lifts: [...(l.lifts || []), ...lifts].slice(-3000) }));
     update('work', wk => ({ ...wk, current: null }));
     setRest(null);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -67,7 +81,7 @@ export default function WorkoutScreen() {
         {!w ? (
           <Card style={{ alignItems: 'center', paddingVertical: 36 }}>
             <H1 style={{ textAlign: 'center' }}>No workout yet</H1>
-            <T mut style={{ textAlign: 'center', marginVertical: 12 }}>Tell your coach what you want to train and it will write today's session here.</T>
+            <T mut style={{ textAlign: 'center', marginVertical: 12 }}>Tell your coach what you want to train and it will write today’s session here.</T>
             <Btn kind="red" title="Build a workout" onPress={() => router.navigate('/')} />
           </Card>
         ) : (
@@ -85,7 +99,7 @@ export default function WorkoutScreen() {
               <View key={bi} style={{ marginTop: 22 }}>
                 <H2 style={{ marginBottom: 2 }}>{b.name}</H2>
                 {b.note ? <T mut sm>{b.note}</T> : null}
-                {b.exercises.map((e, ei) => <ExerciseCard key={ei} i={ei} e={e} k={bi + '-' + ei} p={state.profile} last={liftsFor(state.log.lifts || [], e.name)[0]} done={w.done[bi + '-' + ei] || []} entries={w.entries?.[bi + '-' + ei] || []} onToggle={toggle} onEntry={setEntry} onRest={sec => setRest(sec)} />)}
+                {b.exercises.map((e, ei) => <ExerciseCard key={ei + e.name} i={ei} e={e} k={bi + '-' + ei} p={state.profile} others={w.blocks.flatMap(x => x.exercises.map(y => y.name))} onSwap={swap} last={liftsFor(state.log.lifts || [], e.name)[0]} done={w.done[bi + '-' + ei] || []} entries={w.entries?.[bi + '-' + ei] || []} onToggle={toggle} onEntry={setEntry} onRest={sec => setRest(sec)} />)}
               </View>
             ))}
             {w.cooldown.length > 0 && <Section title="Cooldown" items={w.cooldown} />}
@@ -128,7 +142,7 @@ export default function WorkoutScreen() {
             {hist.slice().reverse().slice(0, 12).map(x => (
               <View key={x.id} style={st.hist}>
                 <Text style={st.histD}>{new Date(x.date + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
-                <View style={{ flex: 1 }}><T b>{x.title}</T><T mut sm>{x.sets} sets · {x.minutes} min{x.focus?.length ? ' · ' + x.focus.join(', ') : ''}</T></View>
+                <View style={{ flex: 1 }}><T b>{x.title}</T><T mut sm>{x.sets} sets · {x.minutes} min{x.focus?.length ? ' · ' + x.focus.join(', ') : ''}</T>{x.prs?.length ? <Text style={st.prT}>★ {x.prs.length === 1 ? 'New record' : `${x.prs.length} new records`}: {x.prs.join(', ')}</Text> : null}</View>
                 <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel={`Delete ${x.title} on ${new Date(x.date + 'T12:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} from history`} onPress={() => { tap(); update('log', l => ({ ...l, history: l.history.filter(h => h.id !== x.id) })); }}><Text style={{ color: C.mut, fontSize: 22 }}>×</Text></Pressable>
               </View>
             ))}
@@ -142,7 +156,7 @@ export default function WorkoutScreen() {
 
 function Progress({ d, t }: { d: number; t: number }) {
   const pct = useSharedValue(0);
-  useEffect(() => { pct.value = withTiming(t ? d / t : 0, { duration: 450 }); }, [d, t]);
+  useEffect(() => { pct.set(withTiming(t ? d / t : 0, { duration: 450 })); }, [d, t, pct]);
   const bar = useAnimatedStyle(() => ({ width: `${pct.value * 100}%` }));
   return (
     <View style={{ marginTop: 14 }}>
@@ -165,7 +179,7 @@ function SetBox({ n, on, onPress, name }: { n: number; on: boolean; onPress: () 
   const sc = useSharedValue(1);
   const a = useAnimatedStyle(() => ({ transform: [{ scale: sc.value }] }));
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityLabel={`${name ? name + ', ' : ''}set ${n} done`} aria-checked={on} hitSlop={4} onPress={() => { sc.value = withSequence(withTiming(0.82, { duration: 70 }), withSpring(1, { damping: 6, stiffness: 260 })); onPress(); }}>
+    <Pressable accessibilityRole="checkbox" accessibilityLabel={`${name ? name + ', ' : ''}set ${n} done`} aria-checked={on} hitSlop={4} onPress={() => { sc.set(withSequence(withTiming(0.82, { duration: 70 }), withSpring(1, { damping: 6, stiffness: 260 }))); onPress(); }}>
       <Animated.View style={[st.set, on && st.setOn, a]}><Text style={st.setT}>{n}</Text></Animated.View>
     </Pressable>
   );
@@ -173,20 +187,21 @@ function SetBox({ n, on, onPress, name }: { n: number; on: boolean; onPress: () 
 
 // Number field that keeps what you type (e.g. "62.") while editing and reports a parsed number.
 function NumIn({ value, placeholder, onChange, decimal, label, ok }: { value: number | null; placeholder: string; onChange: (v: number | null) => void; decimal?: boolean; label: string; ok?: boolean }) {
-  const [txt, setTxt] = useState(value == null ? '' : String(value));
+  const [txt, setTxt] = useState('');
   const [focus, setFocus] = useState(false);
-  useEffect(() => { if (!focus) setTxt(value == null ? '' : String(value)); }, [value, focus]);
+  const shown = focus ? txt : value == null ? '' : String(value);
   return (
-    <TextInput value={txt} placeholder={placeholder} placeholderTextColor="#5d5d66" keyboardType={decimal ? 'decimal-pad' : 'number-pad'} selectTextOnFocus
-      accessibilityLabel={label} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} style={[st.num, ok && st.numOk]}
+    <TextInput value={shown} placeholder={placeholder} placeholderTextColor="#5d5d66" keyboardType={decimal ? 'decimal-pad' : 'number-pad'} selectTextOnFocus
+      accessibilityLabel={label} onFocus={() => { setTxt(value == null ? '' : String(value)); setFocus(true); }} onBlur={() => setFocus(false)} style={[st.num, ok && st.numOk]}
       onChangeText={t => { const c = t.replace(',', '.').replace(decimal ? /[^0-9.]/g : /[^0-9]/g, ''); setTxt(c); const n = parseFloat(c); onChange(isNaN(n) ? null : n); }} />
   );
 }
 
 const firstNum = (s: string) => { const n = parseInt(String(s).match(/\d+/)?.[0] || '', 10); return isNaN(n) ? null : n; };
 
-function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest, i }: {
+function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest, i, others, onSwap }: {
   e: Exercise; k: string; p: Profile; last?: Lift; done: boolean[]; entries: SetEntry[]; i: number;
+  others: string[]; onSwap: (k: string, name: string) => void;
   onToggle: (k: string, i: number, e: Exercise, fill?: SetEntry) => void; onEntry: (k: string, i: number, v: Partial<SetEntry>) => void; onRest: (s: number) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -196,6 +211,8 @@ function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest,
   const u = wUnit(p), shown = (kg: number | null) => (kg == null ? null : fromKg(p, kg));
   // This session's progressive-overload target, from last time and the prescribed rep range.
   const bigLift = !!m && ['squat', 'hinge'].includes(m.pat) && m.eq.includes('barbell');
+  const [swapOpen, setSwapOpen] = useState(false);
+  const alts = swapOpen ? swapOptions(e.name, p.equipment, p.injuries, others) : [];
   const tgt = timed ? null : nextTarget(last, e.reps, e.sets, { bw, imperial: p.units === 'imperial', bigLift });
   // Suggested values for set j: the weight you typed on the previous set, else the target, else last time.
   const suggest = (j: number): SetEntry => {
@@ -203,6 +220,7 @@ function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest,
     return { kg: bw ? null : prev?.kg ?? t?.kg ?? ls?.kg ?? null, reps: t?.reps ?? ls?.reps ?? prev?.reps ?? firstNum(e.reps) };
   };
   const fmtSet = (x: SetEntry) => (x.kg != null && !bw ? shown(x.kg) + '×' : '') + (x.reps ?? '–');
+  const barbell = !!m && m.eq.split(/[,|]/).includes('barbell') && !(m.eq.includes('|') && !p.equipment.includes('barbell'));
   const lastTxt = last && last.sets.length ? last.sets.map(fmtSet).join(' · ') : '';
   const tgtTxt = tgt && tgt.kind !== 'first'
     ? tgt.sets.every(x => x.kg === tgt.sets[0].kg && x.reps === tgt.sets[0].reps)
@@ -219,17 +237,31 @@ function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest,
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Pressable onPress={() => { if (m) { tap(); router.push({ pathname: '/movement/[id]', params: { id: m.id } }); } }} style={st.thumb}
           accessibilityRole={m ? 'button' : 'image'} accessibilityLabel={m ? `Open the 3D demo for ${e.name}` : `Muscles worked: ${e.muscles}`}>
-          <LinearGradient colors={[C.tile1, C.tile2]} style={StyleSheet.absoluteFill} />
+          <TileBg />
           <MuscleMap name={e.name} text={e.muscles} height={118} />
           {m && <View style={st.play}><Text style={st.playT}>▶ 3D</Text></View>}
         </Pressable>
         <View style={{ flex: 1 }}>
-          <H3>{e.name}</H3>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+            <View style={{ flex: 1 }}><H3>{e.name}</H3></View>
+            <Pressable onPress={() => { tap(); setSwapOpen(o => !o); }} hitSlop={8} style={st.swapB} accessibilityRole="button" accessibilityLabel={`Swap ${e.name} for another exercise`} aria-expanded={swapOpen}><Text style={st.swapT}>⇄ Swap</Text></Pressable>
+          </View>
           {e.muscles ? <T mut sm>{e.muscles}</T> : null}
           <Text style={st.rx}>{e.sets} × {e.reps}</Text>
           <T mut sm>Rest {e.rest}</T>
         </View>
       </View>
+      {swapOpen ? (
+        <View style={st.swapBox}>
+          <T sm mut>{alts.length ? 'Swap for one of these (same sets and reps):' : 'No other exercise fits your gear and injuries for this slot.'}</T>
+          {alts.map(a => (
+            <Pressable key={a.id} onPress={() => { tap(); setSwapOpen(false); onSwap(k, a.name); }} style={st.swapRow} accessibilityRole="button" accessibilityLabel={`Swap to ${a.name}, ${a.muscles}`}>
+              <View style={{ flex: 1 }}><T b>{a.name}</T><T sm mut>{a.muscles}</T></View>
+              <Text style={st.swapArrow}>›</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {e.load ? <T sm style={{ marginTop: 8 }}>{e.load}</T> : null}
       {timed ? (
         <View style={[ux.wrap, { marginTop: 12, alignItems: 'center' }]}>
@@ -261,6 +293,7 @@ function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest,
               </View>
             );
           })}
+          {barbell ? <Plates p={p} kg={entries.find(x => x?.kg != null)?.kg ?? suggest(0).kg} /> : null}
           {e.rest && e.rest !== '—' ? <Btn small title="Start rest" style={{ alignSelf: 'flex-start', marginTop: 6 }} onPress={() => onRest(parseRest(e.rest))} /> : null}
         </View>
       )}
@@ -279,14 +312,30 @@ function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest,
   );
 }
 
+// Plates to load on each side of the bar for the weight you're about to lift.
+function Plates({ p, kg }: { p: Profile; kg: number | null }) {
+  if (kg == null) return null;
+  const unit = wUnit(p), total = fromKg(p, kg), r = platesPerSide(total, unit);
+  const txt = total <= r.bar ? `Empty bar is ${r.bar} ${unit}` : `${r.plates.join(' + ')} ${unit} each side${r.exact ? '' : ` (makes ${r.made})`}`;
+  return (
+    <View style={st.plates} accessible accessibilityLabel={`Plates for ${total} ${unit}: ${txt}, on a ${r.bar} ${unit} bar`}>
+      <Text style={st.platesK}>PLATES · {total} {unit}</Text>
+      <Text style={st.platesV}>{txt}</Text>
+    </View>
+  );
+}
+
 function RestTimer({ seconds, onDone }: { seconds: number; onDone: () => void }) {
   const [left, setLeft] = useState(seconds);
+  const [from, setFrom] = useState(seconds);
+  if (from !== seconds) { setFrom(seconds); setLeft(seconds); }
   const ref = useRef<ReturnType<typeof setInterval>>(undefined);
-  useEffect(() => { setLeft(seconds); }, [seconds]);
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
   useEffect(() => {
     clearInterval(ref.current);
     ref.current = setInterval(() => setLeft(l => {
-      if (l <= 1) { clearInterval(ref.current); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); setTimeout(onDone, 2500); return 0; }
+      if (l <= 1) { clearInterval(ref.current); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); setTimeout(() => done.current(), 2500); return 0; }
       return l - 1;
     }), 1000);
     return () => clearInterval(ref.current);
@@ -321,6 +370,15 @@ const st = StyleSheet.create({
   tgtUp: { borderLeftColor: '#3ddc84' },
   tgtT: { color: C.ink, fontFamily: F.bold, fontSize: 15 },
   tgtN: { color: C.mut, fontFamily: F.body, fontSize: 13, marginTop: 2 },
+  prT: { color: '#ffc861', fontFamily: F.semi, fontSize: 13, marginTop: 2 },
+  swapB: { borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  swapT: { color: C.mut, fontFamily: F.semi, fontSize: 12 },
+  swapBox: { marginTop: 10, backgroundColor: C.s3, borderRadius: 10, padding: 10, gap: 4 },
+  swapRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line },
+  swapArrow: { color: C.mut, fontSize: 24, paddingLeft: 8 },
+  plates: { backgroundColor: C.bg, borderRadius: 10, borderWidth: 1, borderColor: C.line, paddingVertical: 8, paddingHorizontal: 10, marginTop: 2, marginBottom: 6 },
+  platesK: { color: C.mut, fontFamily: F.semi, fontSize: 11, letterSpacing: 0.5 },
+  platesV: { color: C.ink, fontFamily: F.bold, fontSize: 15, marginTop: 2 },
   link: { color: C.red2, fontFamily: F.semi, fontSize: 15 },
   day: { width: 220, backgroundColor: C.s2, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 14, marginHorizontal: 4, gap: 4 },
   dayRest: { backgroundColor: 'transparent', borderStyle: 'dashed' },

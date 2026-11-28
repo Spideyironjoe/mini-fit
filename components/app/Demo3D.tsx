@@ -2,20 +2,21 @@
 // Plain three.js on an expo-gl GLView (iOS, Android and web). We don't use @react-three/fiber's
 // <Canvas> here: on React Native's Fabric renderer its context bridge leaks Expo Router's
 // navigation context back into the app, which crashes with "nested NavigationContainer".
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import { ExpoWebGLRenderingContext, GLView } from 'expo-gl';
-import { LinearGradient } from 'expo-linear-gradient';
+import TileBg from './TileBg';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { LIB, musFor } from '@/lib/data';
-import { DEMOS, demoFrame, demoVB } from '@/lib/demos';
+import { DEMOS, demoFrame, demoS, demoVB } from '@/lib/demos';
 import { Rig } from '@/lib/rig';
 import MuscleMap from './MuscleMap';
 
+// Metro bundles the .glb as an asset; require() returns its asset id.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const MODEL = require('../../assets/models/xbot.glb');
 
 // Load the bundled .glb once: expo-asset gives a local file, we read its bytes and parse them.
@@ -75,8 +76,11 @@ function muteExtensionWarnings() {
   };
 }
 
+// Live controls the render loop reads every frame: playback speed, pause and extra camera yaw (drag to rotate).
+export type Ctl = { speed: number; paused: boolean; yaw: number };
+
 // Builds the scene on a GL context and animates it. Returns a cleanup function.
-async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: boolean, alive: () => boolean) {
+async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: boolean, alive: () => boolean, ctl: Ctl) {
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
   // On native there's no DOM canvas, so three gets a minimal stand-in.
   const canvas: any = (gl as any).canvas && Platform.OS === 'web' ? (gl as any).canvas : {
@@ -146,9 +150,15 @@ async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: bo
   const [vx, vy, vw, vh] = demoVB(id), S = rig.S;
   const target = front ? new THREE.Vector3(0, 0.95, 0) : new THREE.Vector3((vx + vw / 2 - 100) * S + props.dl.x, (181 - (vy + vh / 2)) * S + props.dl.y, 0);
   const fh = front ? 2.15 : vh * S * 1.02, az = THREE.MathUtils.degToRad(front ? (D.lean ? 38 : 72) : 24), el = THREE.MathUtils.degToRad(7);
-  const dist = (fh / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.06;
-  camera.position.set(target.x + Math.sin(az) * Math.cos(el) * dist, target.y + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
-  camera.lookAt(target);
+  const dist = (fh / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1;
+  let yawNow = NaN;
+  const placeCamera = (yaw: number) => {
+    const a = az + yaw;
+    camera.position.set(target.x + Math.sin(a) * Math.cos(el) * dist, target.y + Math.sin(el) * dist, Math.cos(a) * Math.cos(el) * dist);
+    camera.lookAt(target);
+    yawNow = yaw;
+  };
+  placeCamera(0);
   camera.updateProjectionMatrix();
   key.position.set(target.x + 1.6, target.y + 3.6, 2.6);
   key.target.position.copy(target);
@@ -166,11 +176,14 @@ async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: bo
   scene.add(plat);
 
   const clock = new THREE.Clock();
-  let raf = 0;
+  let raf = 0, t = 0;
   const tick = () => {
     if (!alive()) return;
-    const dur = D.dur || (D.hold ? 3 : 2.6), p = (clock.getElapsedTime() / dur) % 1;
-    const s = reduced ? (D.loop ? 0 : 1) : D.loop ? p : (1 - Math.cos(2 * Math.PI * p)) / 2;
+    const dt = Math.min(0.1, clock.getDelta());
+    if (!ctl.paused) t += dt * ctl.speed;
+    if (ctl.yaw !== yawNow) placeCamera(ctl.yaw);
+    // Real-rep tempo (controlled lowering, pause, drive, reset) from lib/demos.
+    const s = reduced ? (D.loop ? 0 : 1) : demoS(id, t);
     const f: any = demoFrame(id, s);
     if (f.mode === 'front') rig.poseFront(f.P.wr, D.lean); else rig.poseSide(f.J, f.anchor);
     rig.updateProps(props, pr);
@@ -190,33 +203,69 @@ async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: bo
 export default function Demo3D({ id, height = 360 }: { id: string; height?: number }) {
   const [reduced, setReduced] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [turned, setTurned] = useState(false);
   const cleanup = useRef<(() => void) | null>(null);
   const mounted = useRef(true);
+  const ctl = useRef<Ctl>({ speed: 1, paused: false, yaw: 0 });
   useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then(setReduced).catch(() => setReduced(false)); }, []);
   useEffect(() => () => { mounted.current = false; cleanup.current?.(); }, []);
+  useEffect(() => { ctl.current.paused = paused; ctl.current.speed = slow ? 0.5 : 1; }, [paused, slow]);
+  // Horizontal drags turn the camera around the figure; vertical drags still scroll the page.
+  const dragStart = useRef(0);
+  // The refs below are only read inside the drag callbacks, never during render; the compiler can't see that
+  // through PanResponder.create, so these two rules are off for this block.
+  /* eslint-disable react-hooks/preserve-manual-memoization, react-hooks/refs */
+  const pan = useMemo(() => {
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
+      onPanResponderGrant: () => { dragStart.current = ctl.current.yaw; },
+      onPanResponderMove: (_, g) => { ctl.current.yaw = dragStart.current + g.dx * 0.012; },
+      onPanResponderRelease: () => setTurned(Math.abs(ctl.current.yaw) > 0.05),
+      onPanResponderTerminationRequest: () => false,
+    });
+  }, []);
+  /* eslint-enable react-hooks/preserve-manual-memoization, react-hooks/refs */
   const name = LIB.find(m => m.id === id)?.name || id;
   if (!DEMOS[id] || failed) return <MuscleMap name={name} height={height} />;
 
   return (
-    <View style={{ height, borderRadius: 12, overflow: 'hidden' }} accessible accessibilityRole="image"
-      accessibilityLabel={`Animated 3D figure doing a ${name}, with the working muscles highlighted in orange`}>
-      <LinearGradient colors={['#2b2c34', '#121216', '#08080a']} locations={[0, 0.65, 1]} style={StyleSheet.absoluteFill} />
-      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Defs>
-          <RadialGradient id="spot" cx="50%" cy="42%" rx="55%" ry="50%">
-            <Stop offset="0" stopColor="#8fb0ff" stopOpacity={0.22} />
-            <Stop offset="1" stopColor="#8fb0ff" stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#spot)" />
-      </Svg>
-      {reduced !== null && (
-        <GLView key={id} style={{ flex: 1 }} onContextCreate={gl => {
-          startScene(gl, id, reduced, () => mounted.current)
-            .then(stop => { if (mounted.current) cleanup.current = stop; else stop(); })
-            .catch(e => { console.warn('3D demo failed', e); if (mounted.current) setFailed(true); });
-        }} />
+    <View style={{ height, borderRadius: 12, overflow: 'hidden' }}>
+      <TileBg id={'d3' + id} />
+      <View style={{ flex: 1 }} {...pan.panHandlers} accessible accessibilityRole="image"
+        accessibilityLabel={`Animated 3D figure doing a ${name}, with the working muscles highlighted in orange. Drag sideways to turn it.`}>
+        {reduced !== null && (
+          <GLView key={id} style={{ flex: 1 }} onContextCreate={gl => {
+            startScene(gl, id, reduced, () => mounted.current, ctl.current)
+              .then(stop => { if (mounted.current) cleanup.current = stop; else stop(); })
+              .catch(e => { console.warn('3D demo failed', e); if (mounted.current) setFailed(true); });
+          }} />
+        )}
+      </View>
+      {!reduced && (
+        <View style={ds.bar}>
+          <Ctrl label={paused ? '▶' : '❚❚'} a11y={paused ? 'Play' : 'Pause'} onPress={() => setPaused(v => !v)} />
+          <Ctrl label={slow ? '½×' : '1×'} a11y={slow ? 'Half speed, tap for normal speed' : 'Normal speed, tap for half speed'} onPress={() => setSlow(v => !v)} />
+          {turned && <Ctrl label="⟲" a11y="Reset view" onPress={() => { ctl.current.yaw = 0; setTurned(false); }} />}
+        </View>
       )}
+      {!turned && !reduced && <Text style={ds.hint} pointerEvents="none">Drag to turn</Text>}
     </View>
   );
 }
+
+function Ctrl({ label, a11y, onPress }: { label: string; a11y: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={a11y} style={({ pressed }) => [ds.btn, pressed && { opacity: 0.7 }]}>
+      <Text style={ds.btnT}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const ds = StyleSheet.create({
+  bar: { position: 'absolute', right: 10, bottom: 10, flexDirection: 'row', gap: 6 },
+  btn: { minWidth: 40, height: 34, borderRadius: 17, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(20,20,26,0.72)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+  btnT: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  hint: { position: 'absolute', left: 12, bottom: 18, color: 'rgba(255,255,255,0.45)', fontSize: 12 },
+});

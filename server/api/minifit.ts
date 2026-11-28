@@ -21,6 +21,10 @@ function buildPrompt(b: any): { prompt: string; maxTokens: number } {
   const req = String(b.prompt || '').slice(0, 800);
   const answers = JSON.stringify(b.answers || {}).slice(0, 2000);
   const extra = String(b.extra || 'none').slice(0, 400);
+  // Exercises the app has 3D demos and tracking for (already filtered to the user's gear and injuries).
+  const lib = Array.isArray(b.library) ? b.library.map((x: any) => String(x).slice(0, 60)).slice(0, 80).join('; ') : '';
+  const libLine = lib ? `
+- Pick exercises from this list whenever one fits, spelled exactly as written, so the app can show its 3D demo and track progress: ${lib}` : '';
   const min = Math.max(10, Math.min(180, Number(b.minutes) || 45));
   if (b.kind === 'questions') {
     return {
@@ -43,7 +47,7 @@ Profile (JSON): ${profile}
 Request: """${req}"""
 Answers to follow-up questions (JSON): ${answers}
 Extra notes: """${extra}"""
-${rules(min)}
+${rules(min)}${libLine}
 - Exactly 7 days, Mon through Sun. Use ${days} training days unless the request clearly asks for a different number; other days are rest (rest:true, empty exercises).
 - 4 to 7 exercises per training day.
 Reply with JSON only, exactly this shape: {"title":"...","summary":"1-2 sentences","days":[{"day":"Mon","rest":false,"title":"Lower body strength","focus":["Quads","Glutes"],"minutes":45,"exercises":[{"name":"Goblet squat","sets":4,"reps":"6-8"}]}]}`,
@@ -56,7 +60,7 @@ Profile (JSON): ${profile}
 Request: """${req}"""
 Answers to follow-up questions (JSON): ${answers}
 Extra notes: """${extra}"""
-${rules(min)}
+${rules(min)}${libLine}
 Reply with JSON only, exactly this shape: ${SCHEMA}`,
   };
 }
@@ -70,8 +74,10 @@ function parseJSON(text: string) {
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-app-token');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(204).end();
+  // Health check: open the URL in a browser to confirm the deploy and key.
+  if (req.method === 'GET') return res.status(200).json({ ok: true, model: MODEL, keySet: !!process.env.ANTHROPIC_API_KEY, tokenRequired: !!process.env.APP_TOKEN });
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   if (process.env.APP_TOKEN && req.headers['x-app-token'] !== process.env.APP_TOKEN) return res.status(401).json({ error: 'unauthorized' });
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'ANTHROPIC_API_KEY is not set' });
