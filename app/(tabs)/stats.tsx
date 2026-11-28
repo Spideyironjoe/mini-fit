@@ -3,6 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient as SvgGrad, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { Btn, Card, Field, H1, H2, H3, Screen, T } from '@/components/app/ui';
+import LiftProgress from '@/components/app/LiftProgress';
+import StrengthRanks from '@/components/app/StrengthRanks';
 import WeekSummary from '@/components/app/WeekSummary';
 import { localISO, fmtH, fmtW, useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
@@ -76,6 +78,8 @@ export default function Stats() {
         <T mut sm>BMI ignores muscle, and the calorie formula is built for adults, so treat both as rough estimates.</T>
       </Card>
 
+      <StrengthRanks lifts={state.log.lifts || []} p={p} />
+      <LiftProgress lifts={state.log.lifts || []} p={p} />
       <WeekSummary lifts={state.log.lifts || []} p={p} />
 
       <Card i={4}>

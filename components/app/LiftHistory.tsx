@@ -1,15 +1,15 @@
-// "Your lifts" card for an exercise page: best set, a trend line of estimated 1-rep max, and recent sessions.
-import React, { useState } from 'react';
+// "Your lifts" card for an exercise page: best set, a progression chart, and recent sessions.
+import React from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import ProgressChart from '@/components/app/ProgressChart';
 import { Card, H2, T } from '@/components/app/ui';
 import { Lift, Profile, e1rm, fromKg, wUnit } from '@/lib/store';
 import { C, F } from '@/lib/theme';
+import { progressSeries } from '@/lib/training';
 
 const fd = (d: string) => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 export default function LiftHistory({ lifts, p, bw }: { lifts: Lift[]; p: Profile; bw: boolean }) {
-  const [w, setW] = useState(0);
   if (!lifts.length) return null;
   const u = wUnit(p);
   // lifts arrive newest first. Score each session by its best set: est. 1RM for weighted moves, reps for bodyweight.
@@ -19,7 +19,6 @@ export default function LiftHistory({ lifts, p, bw }: { lifts: Lift[]; p: Profil
     return sc(b) > sc(a) ? b : a;
   });
   const setTxt = (s: Lift['sets'][number]) => (!bw && s.kg != null ? `${fromKg(p, s.kg)} ${u} × ` : '') + (s.reps ?? '–') + (bw || s.kg == null ? ' reps' : '');
-  const pts = lifts.slice(0, 12).reverse().map(score);
   const diff = lifts.length > 1 ? score(lifts[0]) - score(lifts[1]) : 0;
 
   return (
@@ -41,11 +40,9 @@ export default function LiftHistory({ lifts, p, bw }: { lifts: Lift[]; p: Profil
           </View>
         )}
       </View>
-      {pts.length > 1 && (
-        <View onLayout={e => setW(e.nativeEvent.layout.width)} style={{ height: 70, marginTop: 12 }}>
-          {w > 0 && <Spark w={w} h={70} pts={pts} />}
-        </View>
-      )}
+      <View style={{ marginTop: 14 }}>
+        <ProgressChart pts={progressSeries(lifts, lifts[0].name)} p={p} bw={bw} height={180} />
+      </View>
       <View style={{ marginTop: 10 }}>
         {lifts.slice(0, 5).map((l, i) => (
           <View key={i} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line }}>
@@ -55,17 +52,5 @@ export default function LiftHistory({ lifts, p, bw }: { lifts: Lift[]; p: Profil
         ))}
       </View>
     </Card>
-  );
-}
-
-function Spark({ w, h, pts }: { w: number; h: number; pts: number[] }) {
-  const lo = Math.min(...pts), hi = Math.max(...pts), pad = 8, rng = hi - lo || 1;
-  const X = (i: number) => pad + (i / (pts.length - 1)) * (w - pad * 2), Y = (v: number) => pad + (1 - (v - lo) / rng) * (h - pad * 2);
-  const d = pts.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
-  return (
-    <Svg width={w} height={h} accessible accessibilityRole="image" accessibilityLabel={`Trend over your last ${pts.length} sessions, ${pts[pts.length - 1] >= pts[0] ? 'up' : 'down'} overall`}>
-      <Path d={d} fill="none" stroke={C.red} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-      {pts.map((v, i) => <Circle key={i} cx={X(i)} cy={Y(v)} r={3.5} fill={C.bg} stroke={C.red} strokeWidth={2} />)}
-    </Svg>
   );
 }

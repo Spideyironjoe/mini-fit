@@ -11,7 +11,7 @@ Built on Expo SDK 58 with Expo Router, React Native 0.88 and TypeScript.
 | **Build** | Prompt the coach, answer follow-up questions, get a single session or a weekly plan |
 | **Workout** | Today's session: log weight and reps per set, last-time hints, progressive-overload targets, plate calculator, swap any exercise, auto rest timer, form cues, weekly plan and history with personal records |
 | **Movements** | 61 exercises with muscle maps, gear filter and injury warnings. Tap one to open a live **3D mannequin** doing the rep at a real training tempo (drag to turn it, pause or slow it down), with working muscles glowing orange, your lift history, and sets × reps for your level |
-| **Stats** | Weight, BMI, maintenance calories, daily macros, weight trend, this week's volume and sets per muscle, new bests, workouts per week |
+| **Stats** | Weight, BMI, maintenance calories, daily macros, weight trend, a **strength-rank body model** (each muscle ranked Beginner → Elite from your lifts vs bodyweight), a progress chart for every movement, this week's volume and sets per muscle, new bests, workouts per week |
 | **Account** | Profile, lb/kg toggle, goal, schedule, injuries, equipment, training-day reminders, and backup/restore. Everything is saved on the phone |
 
 Workouts come from **Claude** through a small backend in `/server`. If the backend isn't set up or can't be reached, the app falls back to its built-in programming, so it always works offline.

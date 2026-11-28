@@ -84,3 +84,18 @@ export function weekSummary(lifts: Lift[], today: string) {
   }, []), before);
   return { volume: vol(thisWeek), lastVolume: vol(lastWeek), sets, ups, sessions: new Set(thisWeek.map(l => l.date)).size };
 }
+
+// One point per session for a movement's progress chart, oldest first.
+// Weighted: heaviest set and best estimated 1RM. Bodyweight: best reps.
+export function progressSeries(lifts: Lift[], name: string) {
+  const k = key(name), byDate: Record<string, { date: string; top: number; e1rm: number; reps: number }> = {};
+  for (const l of lifts) {
+    if (key(l.name) !== k) continue;
+    const p = byDate[l.date] || (byDate[l.date] = { date: l.date, top: 0, e1rm: 0, reps: 0 });
+    for (const s of l.sets) {
+      if (s.kg && s.kg > 0) { p.top = Math.max(p.top, s.kg); if (s.reps) p.e1rm = Math.max(p.e1rm, e1rm(s.kg, s.reps)); }
+      if (s.reps) p.reps = Math.max(p.reps, s.reps);
+    }
+  }
+  return Object.values(byDate).sort((a, b) => (a.date < b.date ? -1 : 1));
+}
