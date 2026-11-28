@@ -1,0 +1,6 @@
+{
+  "name": "minifit-server",
+  "private": true,
+  "description": "Mini Fit backend: one Vercel function that calls Claude",
+  "engines": { "node": ">=20" }
+}
