@@ -46,10 +46,11 @@ export function platesPerSide(total: number, unit: 'lb' | 'kg') {
 
 // Alternatives for an exercise: same movement pattern first, then same group with overlapping muscles.
 // Must fit the user's gear and injuries and not already be in the workout.
-export function swapOptions(name: string, equipment: string[], injuries: string[], exclude: string[], limit = 4): Move[] {
+// `allow` (optional): extra filter, e.g. skill level and exercises you've blocked.
+export function swapOptions(name: string, equipment: string[], injuries: string[], exclude: string[], limit = 4, allow: (m: Move) => boolean = () => true): Move[] {
   const m = findMove(name);
   const ex = new Set(exclude.map(key));
-  const ok = (x: Move) => !ex.has(key(x.name)) && eqOK(x, equipment) && !x.avoid.some(a => injuries.includes(a));
+  const ok = (x: Move) => !ex.has(key(x.name)) && eqOK(x, equipment) && !x.avoid.some(a => injuries.includes(a)) && allow(x);
   if (!m) return LIB.filter(ok).slice(0, limit);
   const prim = (x: Move) => (MUS[x.id]?.[0] || '').split(' ').filter(Boolean);
   const mine = prim(m);

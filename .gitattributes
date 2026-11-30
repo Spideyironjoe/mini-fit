@@ -1,0 +1,6 @@
+# Keep line endings consistent: text files are stored with LF and checked out with LF on every OS.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.glb binary
+*.ttf binary

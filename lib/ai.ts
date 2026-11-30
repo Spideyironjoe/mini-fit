@@ -33,7 +33,7 @@ export async function aiQuestions(p: Profile, mode: 'session' | 'week', prompt: 
   return normQuestions(v);
 }
 // Library exercises that fit the user's gear and injuries; the coach is asked to prefer these names.
-const library = (p: Profile) => LIB.filter(m => eqOK(m, p.equipment) && !m.avoid.some(a => p.injuries.includes(a))).map(m => m.name);
+const library = (p: Profile) => LIB.filter(m => eqOK(m, p.equipment) && !m.avoid.some(a => p.injuries.includes(a)) && !(p.blocked || []).includes(m.id)).map(m => m.name);
 
 export async function aiWorkout(p: Profile, prompt: string, answers: Record<string, string>, extra: string, minutes: number) {
   return normWorkout(await call({ kind: 'session', profile: brief(p), prompt, answers, extra, minutes, library: library(p) }), p);

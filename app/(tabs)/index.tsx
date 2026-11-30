@@ -1,7 +1,7 @@
 import { Btn, Card, Field, H1, H2, Label, Pill, Screen, T, tap, s as u } from '@/components/app/ui';
 import { aiConfigured, aiPlan, aiQuestions, aiWorkout } from '@/lib/ai';
 import { EQUIP, GOALS, INJ, LEVELS, lab } from '@/lib/data';
-import { FIXED, Question, pickMin, rulePlan, ruleWorkout, uid } from '@/lib/engine';
+import { FIXED, Question, pickMin, rememberSeen, rulePlan, ruleWorkout, uid } from '@/lib/engine';
 import { fmtH, fmtW, localISO, profileDone, useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -61,11 +61,11 @@ export default function Build() {
       catch { msg = 'The AI coach was not reachable, so this one used the built-in builder.'; }
     }
     // Built-in builder: learns from your logged lifts (rotation, what's under-trained, recovery).
-    const ctx = { lifts: state.log.lifts || [], sessions: state.log.history || [], recent: cur ? cur.blocks.flatMap(b => b.exercises.map(e => e.name)) : [], today: localISO() };
+    const ctx = { lifts: state.log.lifts || [], sessions: [...(state.log.history || []), ...(state.work.seen || [])], recent: cur ? cur.blocks.flatMap(b => b.exercises.map(e => e.name)) : [], today: localISO() };
     if (!out) { source = 'rules'; out = mode === 'week' ? rulePlan(p, text, answers, ctx) : ruleWorkout(p, text, answers, undefined, undefined, ctx); }
     const base = { id: uid(), source, prompt: text, created: Date.now() };
     if (mode === 'week') update('work', w => ({ ...w, plan: { ...out, ...base } }));
-    else update('work', w => ({ ...w, current: { ...out, ...base, done: {} } }));
+    else update('work', w => ({ ...w, seen: rememberSeen(w.seen, w.current, localISO()), current: { ...out, ...base, done: {} } }));
     setNote(msg); setStep(1); setPrompt(''); setExtra('');
     router.navigate('/workout');
   }

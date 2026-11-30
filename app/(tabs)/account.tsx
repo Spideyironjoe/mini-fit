@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Platform, Share, Switch, Text, View } from 'react-native';
-import { Btn, Card, Chips, Field, H1, H2, Label, Screen, Seg, T } from '@/components/app/ui';
-import { EQUIP, GOALS, INJ, LEVELS } from '@/lib/data';
+import { Btn, Card, Chips, Field, H1, H2, Label, Pill, Screen, Seg, T } from '@/components/app/ui';
+import { EQUIP, GOALS, INJ, LEVELS, LIB, eqOK } from '@/lib/data';
 import { cancelReminders, remindersSupported, scheduleReminders } from '@/lib/reminders';
 import { makeBackup, parseBackup, profileDone, useStore } from '@/lib/store';
 import { C } from '@/lib/theme';
@@ -40,7 +40,9 @@ export default function Account() {
     if (!b.cm || !b.kg) { setMsg('Add your height and weight so the coach can program for you.'); return; }
     if (b.cm < 100 || b.cm > 250 || b.kg < 25 || b.kg > 320) { setMsg('That height or weight looks off. Check the numbers and units.'); return; }
     const first = !profileDone(p), prevKg = p.weightKg;
-    update('profile', () => ({
+    // Keep fields this form doesn't edit (reminders, favourite and blocked exercises).
+    update('profile', pr => ({
+      ...pr,
       units: f.units as any, name: f.name.trim().slice(0, 40), age: +f.age > 0 ? Math.max(10, Math.min(100, Math.round(+f.age))) : null, sex: f.sex as any,
       heightCm: b.cm, weightKg: b.kg, goal: f.goal, level: f.level, days: +f.days, minutes: +f.minutes,
       injuries: f.injuries, injuryNotes: f.injuryNotes.trim().slice(0, 400), equipment: f.equipment, other: f.other.trim().slice(0, 400),
@@ -113,6 +115,10 @@ export default function Account() {
           <Btn small title="Full gym" onPress={() => set('equipment', PRESETS.gym)} />
         </View>
         <Chips label="Equipment you have" opts={EQUIP} value={f.equipment} onChange={v => set('equipment', v)} />
+        {!f.equipment.includes('bands') ? (() => {
+          const more = LIB.filter(m => !eqOK(m, f.equipment) && eqOK(m, [...f.equipment, 'bands'])).length;
+          return more ? <T mut sm style={{ marginTop: 10 }}>Tip: a resistance band set (about $15) adds {more} exercises, including band pulldowns, curls, chest flyes and face pulls, which cover the lats and biceps that bodyweight alone can&apos;t.</T> : null;
+        })() : null}
         <View style={{ height: 14 }} />
         <Field label="Other notes for your coach" value={f.other} onChangeText={v => set('other', v)} multiline placeholder="e.g. play basketball, want to jump higher" />
       </Card>
@@ -121,6 +127,24 @@ export default function Account() {
       {msg ? <T style={{ marginTop: 10, color: msg === 'Saved.' ? C.ink : C.red2 }}>{msg}</T> : null}
 
       <Card i={5} style={{ marginTop: 28 }}>
+        <H2>Exercise preferences</H2>
+        <T mut sm style={{ marginBottom: 10 }}>Mark exercises as favourites or Never suggest from any exercise page in the Movements tab.</T>
+        {(['favs', 'blocked'] as const).map(k => {
+          const ids = p[k] || [];
+          return (
+            <View key={k} style={{ marginBottom: 10 }}>
+              <Label>{k === 'favs' ? 'Favourites (picked more often)' : 'Never suggested'}</Label>
+              {ids.length ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {ids.map(id => <Pill key={id} label={`${LIB.find(m => m.id === id)?.name || id} ✕`} a11y={`Remove ${LIB.find(m => m.id === id)?.name || id}`} on={false} onPress={() => update('profile', pr => ({ ...pr, [k]: (pr[k] || []).filter(x => x !== id) }))} />)}
+                </View>
+              ) : <T mut sm>None yet.</T>}
+            </View>
+          );
+        })}
+      </Card>
+
+      <Card i={5} style={{ marginTop: 18 }}>
         <H2>Reminders</H2>
         {!remindersSupported ? <T mut sm>Reminders work in the phone app, not in the browser.</T> : (
           <>

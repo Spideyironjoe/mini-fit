@@ -1,5 +1,6 @@
 // Built-in programming (works offline, no AI needed) plus normalizers for AI output.
 import { LIB, Move, eqOK, findMove, lab, skillOK, GOALS, LEVELS, INJ } from './data';
+import { unlockedMoves } from './ranks';
 import type { Profile } from './store';
 
 export type Exercise = { name: string; sets: number; reps: string; rest: string; load: string; muscles: string; cues: string[]; why: string };
@@ -71,7 +72,7 @@ export const detectFocus = (t: string) => matchFocus(t) || 'full';
 type LiftLog = { date: string; name: string; sets: SetEntry[] };
 export type BuildCtx = {
   lifts?: LiftLog[];  // logged lifts, any order
-  sessions?: { date: string; ex?: string[] }[]; // finished workouts with the exercises done (covers timed core/cardio moves, which log no lifts)
+  sessions?: { date: string; ex?: string[]; title?: string }[]; // finished (or replaced) workouts and their exercises (covers timed core/cardio moves, which log no lifts)
   recent?: string[];  // exercise names to treat as the most recent session (e.g. the unfinished current workout)
   today?: string;     // YYYY-MM-DD, local
 };
@@ -122,9 +123,11 @@ const ITEM_RANK: Record<string, number> = { barbell: 0, machines: 1, cable: 1, p
 const loadRank = (m: Move, gear: string[]) => Math.min(4, ...m.eq.split(/[,|]/).filter(x => x && gear.includes(x)).map(x => ITEM_RANK[x] ?? 4));
 const NOT_MAIN = new Set(['leg-extension', 'box-squat', 'kettlebell-swing', 'single-leg-rdl', 'rack-pull', 'incline-push-up', 'band-pulldown', 'straight-arm-pulldown', 'jump-squat', 'superman', 'dumbbell-pullover', 'inverted-row',
   'sissy-squat', 'spanish-squat', 'good-morning', 'back-extension', 'scapular-pull-up', 'renegade-row', 'curtsy-lunge', 'zercher-squat']);
-function choose(cands: Move[], main: boolean, rec: Record<string, number>, gear: string[]) {
+// Favourites get a head start in rotation, worth about this many logged exercises (roughly a session).
+const FAV_BONUS = 8;
+function choose(cands: Move[], main: boolean, rec: Record<string, number>, gear: string[], favs: Set<string> = new Set()) {
   const rank = (m: Move) => loadRank(m, gear);
-  const ranked = cands.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map(x => x.m);
+  const ranked = cands.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || Number(favs.has(b.m.id)) - Number(favs.has(a.m.id)) || a.i - b.i).map(x => x.m);
   if (!ranked.length) return null;
   const best = rank(ranked[0]);
   let pool: Move[];
@@ -134,8 +137,11 @@ function choose(cands: Move[], main: boolean, rec: Record<string, number>, gear:
   if (main) { const big = ranked.filter(m => !NOT_MAIN.has(m.id) && rank(m) <= best + 2 && (rank(m) < 4 || best === 4)); pool = (big.length ? big : ranked).slice(0, 2); }
   else if (['core', 'carry', 'cond'].includes(ranked[0].pat)) pool = ranked;
   else pool = ranked.filter(m => rank(m) <= best + 2);
+  // A favourite always gets a place in the pool.
+  for (const m of ranked) if (favs.has(m.id) && !pool.includes(m) && !(main && NOT_MAIN.has(m.id))) pool = main ? [m, pool[0]].filter(Boolean) : [...pool, m];
+  const score = (m: Move) => (rec[m.id] ?? 0) - (favs.has(m.id) ? FAV_BONUS : 0);
   let pick = pool[0];
-  for (const m of pool) if ((rec[m.id] ?? 0) < (rec[pick.id] ?? 0)) pick = m;
+  for (const m of pool) if (score(m) < score(pick)) pick = m;
   return { pick, pool };
 }
 
@@ -185,10 +191,16 @@ export function namedLifts(text: string) {
   return ids;
 }
 
-export function ruleWorkout(p: Profile, text: string, ans: Record<string, string> = {}, focusIn?: string, minIn?: number, ctx: BuildCtx = {}, rec = recency(ctx)): Omit<Workout, 'id' | 'source' | 'prompt' | 'created' | 'done'> {
+// Main lifts rotate within the same kind of day (push days alternate their own main lifts), so this
+// recency only counts earlier sessions with the same title.
+export const recencyForDay = (ctx: BuildCtx, title: string) => recency({ sessions: (ctx.sessions || []).filter(s => s.title === title) });
+
+export function ruleWorkout(p: Profile, text: string, ans: Record<string, string> = {}, focusIn?: string, minIn?: number, ctx: BuildCtx = {}, rec = recency(ctx), recDay?: Record<string, number>): Omit<Workout, 'id' | 'source' | 'prompt' | 'created' | 'done'> {
   const at = Object.values(ans).join(' ').toLowerCase();
   const asked = focusIn || matchFocus(text), auto = asked ? null : autoFocus(p, ctx);
   const focus = asked || auto!.f, min = minIn || pickMin(text, ans, p);
+  const recM = recDay || recencyForDay(ctx, FNAME[focus]);
+  const recMain = Object.keys(recM).length ? recM : rec;
   const n = min <= 25 ? 4 : min <= 40 ? 5 : min <= 60 ? 6 : 7;
   const sore: string[] = [];
   const sa = Object.entries(ans).find(([q]) => /sore/i.test(q));
@@ -206,7 +218,10 @@ export function ruleWorkout(p: Profile, text: string, ans: Record<string, string
   if (p.goal === 'fatloss' && focus !== 'cardio' && n >= 5) pats[n - 1] = 'cond';
   const used = new Set<string>(), ex: Move[] = [];
   const gear = gearFromText(text, p.equipment), named = namedLifts(text);
-  const ok = (m: Move) => !used.has(m.id) && eqOK(m, gear) && skillOK(m, p.level) && !m.avoid.some(a => p.injuries.includes(a)) && !sore.includes(m.pat);
+  // Harder moves: allowed at your experience level, or unlocked once your strength rank for that muscle is high enough.
+  const unlocked = unlockedMoves(ctx.lifts || [], p.weightKg, p.sex, ctx.today || isoToday());
+  const blocked = new Set(p.blocked || []), favs = new Set(p.favs || []);
+  const ok = (m: Move) => !used.has(m.id) && !blocked.has(m.id) && eqOK(m, gear) && (skillOK(m, p.level) || unlocked.has(m.id)) && !m.avoid.some(a => p.injuries.includes(a)) && !sore.includes(m.pat);
   const s = scheme(p.goal, p.level, at);
   const circuitMode = !!s.circuit || focus === 'cardio';
   const why: Record<string, string> = {};
@@ -219,7 +234,9 @@ export function ruleWorkout(p: Profile, text: string, ans: Record<string, string
     if (circuitMode) { const light = gear.filter(g => !['barbell', 'rack', 'machines', 'cable'].includes(g)); const quick = cands.filter(m => eqOK(m, light)); if (quick.length) cands = quick; }
     const free = cands.filter(m => !reserved.has(m.id));
     const want = cands.find(m => named.has(m.id));
-    const c = want ? { pick: want, pool: [want] } : choose(free.length ? free : cands, main, rec, gear);
+    // An accessory slot whose only options are the main lift's alternate is left for the top-up instead.
+    if (!want && !free.length && !main) continue;
+    const c = want ? { pick: want, pool: [want] } : choose(free.length ? free : cands, main, main ? recMain : rec, gear, favs);
     if (!c) continue;
     if (want) { named.delete(want.id); why[want.id] = 'You asked for this one, so it leads this slot.'; }
     used.add(c.pick.id); ex.push(c.pick);
@@ -227,6 +244,8 @@ export function ruleWorkout(p: Profile, text: string, ans: Record<string, string
     if (main) others.forEach(m => reserved.add(m.id));
     if (main && others.length && !want) why[c.pick.id] = `Main lift. It alternates with ${others[0].name} from session to session, so both keep progressing.`;
     else if (others.length) why[c.pick.id] = `This slot rotates between similar moves (${others.slice(0, 2).map(m => m.name).join(', ')}). This is the one you've done least recently.`;
+    if (favs.has(c.pick.id) && !want) why[c.pick.id] = (why[c.pick.id] ? why[c.pick.id] + ' ' : '') + 'One of your favourites.';
+    if (unlocked.has(c.pick.id) && !skillOK(c.pick, p.level)) why[c.pick.id] = (why[c.pick.id] ? why[c.pick.id] + ' ' : '') + 'Unlocked by your strength rank.';
   }
   // A lift you asked for that today's template has no slot for (e.g. "deadlift day" on a pull day):
   // big lifts lead the session, smaller ones take the last accessory spot.
@@ -244,7 +263,7 @@ export function ruleWorkout(p: Profile, text: string, ans: Record<string, string
   const FINISHERS = ['core', 'carry', 'cond'];
   const topUp = (f: (m: Move) => boolean, upTo: number) => {
     while (ex.length < upTo) {
-      const c = choose(LIB.filter(m => f(m) && ok(m)), false, rec, gear); if (!c) break;
+      const c = choose(LIB.filter(m => f(m) && ok(m)), false, rec, gear, favs); if (!c) break;
       used.add(c.pick.id);
       const at = FINISHERS.includes(c.pick.pat) ? -1 : ex.findIndex(m => FINISHERS.includes(m.pat));
       if (at < 0) ex.push(c.pick); else ex.splice(at, 0, c.pick);
@@ -254,8 +273,8 @@ export function ruleWorkout(p: Profile, text: string, ans: Record<string, string
   topUp(m => ['core', 'glute', 'cond'].includes(m.pat), Math.min(n, 4));
   topUp(() => true, Math.min(n, 4));
   // Mark these as just done, so later days in a plan rotate too.
-  const top = Math.max(0, ...Object.values(rec)) + 1;
-  for (const m of ex) rec[m.id] = top;
+  const top = Math.max(0, ...Object.values(rec)) + 1, topM = Math.max(0, ...Object.values(recM)) + 1;
+  for (const m of ex) { rec[m.id] = top; recM[m.id] = topM; }
   const list: Exercise[] = ex.map((m, i) => ({ name: m.name, muscles: m.muscles, cues: m.cues, why: why[m.id] || '', ...rxFor(m, circuitMode ? s.n : i, s) }));
   const blocks: Block[] = circuitMode
     ? [{ name: 'Circuit', note: 'Move from one exercise to the next with minimal rest. Rest 90 seconds after each round.', exercises: list }]
@@ -287,14 +306,52 @@ export const DAY_NAMES = DAYN;
 export function rulePlan(p: Profile, text: string, ans: Record<string, string>, ctx: BuildCtx = {}): Omit<Plan, 'id' | 'source' | 'prompt' | 'created'> {
   const d = Math.max(1, Math.min(7, Math.round(+p.days || 3))), min = pickMin(text, ans, p), split = SPLIT[d], slots = SLOTS[d];
   const rec = recency(ctx); // shared across the week, so repeated day types get different exercises
+  const recDay: Record<string, Record<string, number>> = {}; // main-lift rotation per day type
   const days: PlanDay[] = DAYN.map((day, i) => {
     const k = slots.indexOf(i);
     if (k < 0) return { day, rest: true, title: 'Rest', focus: [], minutes: 0, exercises: [] };
-    const f = split[k], w = ruleWorkout(p, '', ans, f, min, ctx, rec);
+    const f = split[k], w = ruleWorkout(p, '', ans, f, min, ctx, rec, (recDay[f] ??= recencyForDay(ctx, FNAME[f])));
     return { day, rest: false, title: FNAME[f], focus: FTAG[f], minutes: min, exercises: w.blocks.flatMap(b => b.exercises).map(e => ({ name: e.name, sets: e.sets, reps: e.reps })) };
   });
   return { title: d + '-day ' + lab(GOALS, p.goal).toLowerCase() + ' plan', summary: `${d} training days with rest between hard sessions, built from the gear you have and steering clear of your listed injuries. Main lifts alternate between two variations and accessories rotate, so repeated day types aren't identical.`, days };
 }
+
+// A weekly-plan day turned into today's workout with exactly the exercises, sets and reps the plan lists.
+// Rest, effort and form cues come from the library (built-in or AI plans alike).
+export function workoutFromPlanDay(p: Profile, d: PlanDay): Omit<Workout, 'id' | 'source' | 'prompt' | 'created' | 'done'> {
+  const s = scheme(p.goal, p.level, '');
+  const focus = Object.entries(FNAME).find(([, v]) => v === d.title)?.[0] || detectFocus(d.title + ' ' + d.focus.join(' '));
+  const circuit = !!s.circuit || focus === 'cardio';
+  const list: Exercise[] = d.exercises.map((e, i) => {
+    const m = findMove(e.name);
+    const rx = m ? rxFor(m, circuit ? s.n : i, s) : { sets: e.sets, reps: e.reps, rest: '60–90s', load: '' };
+    return { name: m?.name || e.name, muscles: m?.muscles || '', cues: m?.cues || [], why: 'From your weekly plan.', ...rx, sets: e.sets, reps: e.reps };
+  });
+  const nMain = circuit ? 0 : list.findIndex((e, i) => i >= s.n || ['core', 'carry', 'cond'].includes(findMove(e.name)?.pat || ''));
+  const cut = nMain < 0 ? list.length : Math.max(1, nMain);
+  const blocks: Block[] = circuit
+    ? [{ name: 'Circuit', note: 'Move from one exercise to the next with minimal rest. Rest 90 seconds after each round.', exercises: list }]
+    : [{ name: 'Main work', note: '', exercises: list.slice(0, cut) }, { name: 'Accessories', note: '', exercises: list.slice(cut) }].filter(b => b.exercises.length);
+  return {
+    title: d.title, summary: `${d.day}'s session from your weekly plan: ${d.exercises.length} exercises, about ${d.minutes} minutes.`,
+    durationMin: d.minutes, focus: d.focus,
+    warmup: [
+      { name: 'Easy cardio or brisk walk', detail: '3–5 minutes at a conversational pace' },
+      { name: 'Dynamic mobility', detail: focus === 'lower' ? 'Leg swings, hip circles, bodyweight squats' : focus === 'full' || focus === 'cardio' ? 'Arm circles, leg swings, inchworms' : 'Arm circles, band pull-aparts, cat-cow' },
+      { name: 'Ramp-up sets', detail: '2 light sets of your first exercise' },
+    ],
+    blocks,
+    cooldown: [{ name: 'Easy walk', detail: '2–3 minutes to bring your heart rate down' }, { name: 'Stretch what you trained', detail: '30–45 seconds per muscle' }],
+    safety: p.injuries.length ? ['Stop anything that causes sharp pain, and swap it for another move.'] : [],
+  };
+}
+
+// True once any set is ticked or any weight/reps typed in.
+export const workoutStarted = (w: Workout | null | undefined) => !!w && (Object.values(w.done || {}).some(a => a.some(Boolean)) || Object.values(w.entries || {}).some(a => a.some(x => x && (x.kg != null || x.reps != null))));
+// Exercise names in a workout. A workout that's replaced or discarded is remembered (`work.seen`) so rotation skips it next time.
+export const workoutNames = (w: Workout) => w.blocks.flatMap(b => b.exercises.map(e => e.name));
+export const rememberSeen = (seen: { date: string; ex: string[]; title?: string }[] | undefined, w: Workout | null | undefined, date: string) =>
+  w ? [...(seen || []), { date, ex: workoutNames(w), title: w.title }].slice(-20) : seen || [];
 
 // ---- normalize AI output so bad JSON can't break the UI ----
 const str = (v: any, n = 200) => (typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' ? String(v) : '');

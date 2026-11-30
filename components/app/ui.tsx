@@ -7,10 +7,10 @@ import { C, F } from '@/lib/theme';
 
 export const tap = () => { Haptics.selectionAsync().catch(() => {}); };
 
-export function Screen({ children, scroll = true, pad = true }: { children: React.ReactNode; scroll?: boolean; pad?: boolean }) {
+export function Screen({ children, scroll = true, pad = true, scrollRef }: { children: React.ReactNode; scroll?: boolean; pad?: boolean; scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>> }) {
   const ins = useSafeAreaInsets();
   const inner = <View style={[pad && { paddingHorizontal: 16 }, { paddingTop: ins.top + 12, paddingBottom: 32 }]}>{children}</View>;
-  return <View style={{ flex: 1, backgroundColor: C.bg }}>{scroll ? <ScrollView keyboardShouldPersistTaps="handled">{inner}</ScrollView> : inner}</View>;
+  return <View style={{ flex: 1, backgroundColor: C.bg }}>{scroll ? <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled">{inner}</ScrollView> : inner}</View>;
 }
 
 export const H1 = ({ children, style }: { children: React.ReactNode; style?: TextStyle }) => <Text accessibilityRole="header" style={[s.h1, style]}>{children}</Text>;

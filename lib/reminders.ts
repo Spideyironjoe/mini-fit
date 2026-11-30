@@ -21,6 +21,11 @@ function notifications() {
   return mod;
 }
 
+// Called at launch when reminders are on, so the in-app banner handler is set before a reminder fires.
+export function initReminders() {
+  if (remindersSupported) notifications().catch(() => {});
+}
+
 // expo-notifications weekdays: 1 = Sunday … 7 = Saturday. Ours: 0 = Monday … 6 = Sunday.
 const toExpoWeekday = (d: number) => ((d + 1) % 7) + 1;
 

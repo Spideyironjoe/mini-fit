@@ -11,7 +11,7 @@ import TileBg from './TileBg';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { LIB, musFor } from '@/lib/data';
-import { DEMOS, demoFrame, demoS, demoVB } from '@/lib/demos';
+import { DEMOS, demoFrame, demoS, demoVB, propsFor } from '@/lib/demos';
 import { Rig } from '@/lib/rig';
 import MuscleMap from './MuscleMap';
 
@@ -80,7 +80,7 @@ function muteExtensionWarnings() {
 export type Ctl = { speed: number; paused: boolean; yaw: number };
 
 // Builds the scene on a GL context and animates it. Returns a cleanup function.
-async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: boolean, alive: () => boolean, ctl: Ctl) {
+async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: boolean, alive: () => boolean, ctl: Ctl, gear?: string[]) {
   const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
   // On native there's no DOM canvas, so three gets a minimal stand-in.
   const canvas: any = (gl as any).canvas && Platform.OS === 'web' ? (gl as any).canvas : {
@@ -136,7 +136,7 @@ async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: bo
   const gltf = await loadModel();
   if (!alive()) { renderer.dispose(); return () => {}; }
   const rig: Rig = gltf.scene.userData.rig || (gltf.scene.userData.rig = new Rig(gltf.scene));
-  const D = DEMOS[id], pr = D.pr || {}, front = D.m === 'front';
+  const D = DEMOS[id], pr = propsFor(id, gear), front = D.m === 'front';
   const M = musFor(LIB.find(m => m.id === id)!.name);
 
   // Equipment is placed once, using the pose at the start of the loop to line it up with the body.
@@ -149,7 +149,7 @@ async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: bo
   // Frame the camera on the movement.
   const [vx, vy, vw, vh] = demoVB(id), S = rig.S;
   const target = front ? new THREE.Vector3(0, 0.95, 0) : new THREE.Vector3((vx + vw / 2 - 100) * S + props.dl.x, (181 - (vy + vh / 2)) * S + props.dl.y, 0);
-  const fh = front ? 2.15 : vh * S * 1.02, az = THREE.MathUtils.degToRad(front ? (D.lean ? 38 : 72) : 24), el = THREE.MathUtils.degToRad(7);
+  const fh = front ? 2.15 : vh * S * 1.02, az = THREE.MathUtils.degToRad(D.az ?? (front ? (D.lean ? 38 : 72) : 24)), el = THREE.MathUtils.degToRad(7);
   const dist = (fh / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1;
   let yawNow = NaN;
   const placeCamera = (yaw: number) => {
@@ -185,7 +185,7 @@ async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: bo
     // Real-rep tempo (controlled lowering, pause, drive, reset) from lib/demos.
     const s = reduced ? (D.loop ? 0 : 1) : demoS(id, t);
     const f: any = demoFrame(id, s);
-    if (f.mode === 'front') rig.poseFront(f.P.wr, D.lean); else rig.poseSide(f.J, f.anchor);
+    if (f.mode === 'front') rig.poseFront(f.P.wr, D.lean, f.P); else rig.poseSide(f.J, f.anchor);
     rig.updateProps(props, pr);
     renderer.render(scene, camera);
     gl.endFrameEXP?.();
@@ -200,7 +200,8 @@ async function startScene(gl: ExpoWebGLRenderingContext, id: string, reduced: bo
   };
 }
 
-export default function Demo3D({ id, height = 360 }: { id: string; height?: number }) {
+// gear (optional): your equipment, so the demo shows a kettlebell, band or cable when that's what you'd use.
+export default function Demo3D({ id, height = 360, gear }: { id: string; height?: number; gear?: string[] }) {
   const [reduced, setReduced] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -237,7 +238,7 @@ export default function Demo3D({ id, height = 360 }: { id: string; height?: numb
         accessibilityLabel={`Animated 3D figure doing a ${name}, with the working muscles highlighted in orange. Drag sideways to turn it.`}>
         {reduced !== null && (
           <GLView key={id} style={{ flex: 1 }} onContextCreate={gl => {
-            startScene(gl, id, reduced, () => mounted.current, ctl.current)
+            startScene(gl, id, reduced, () => mounted.current, ctl.current, gear)
               .then(stop => { if (mounted.current) cleanup.current = stop; else stop(); })
               .catch(e => { console.warn('3D demo failed', e); if (mounted.current) setFailed(true); });
           }} />

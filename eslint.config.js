@@ -4,5 +4,5 @@ const { defineConfig, globalIgnores } = require('eslint/config');
 
 module.exports = defineConfig([
   expoConfig,
-  globalIgnores(['dist/*', 'server/*', '.expo/*']),
+  globalIgnores(['dist/*', 'server/*', '.expo/*', 'tests/*']),
 ]);

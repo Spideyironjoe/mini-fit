@@ -3,7 +3,7 @@
 // (bodyweight moves use best-set reps). Each muscle takes the best tier among the lifts that
 // train it as a main mover. Thresholds are approximate population standards for adult men;
 // women's thresholds are scaled down, as typical standards tables do.
-import { LIB, MUS } from './data';
+import { LIB, MUS, SKILL } from './data';
 import type { SetEntry } from './engine';
 
 type Lift = { date: string; name: string; sets: SetEntry[] };
@@ -138,6 +138,27 @@ export const STANDARDS: Record<string, Std> = {
   'parallel-bar-dip': R([1, 5, 12, 20, 30]),
   'scapular-pull-up': R([3, 8, 12, 16, 20]),
   'band-curl': R([10, 20, 30, 40, 50]),
+  // Dumbbell versions (per dumbbell) and their barbell twins
+  'dumbbell-overhead-press': S([0.12, 0.22, 0.35, 0.5, 0.65]),
+  'dumbbell-romanian-deadlift': S([0.3, 0.4, 0.6, 0.75, 0.9], true),
+  'dumbbell-upright-row': S([0.08, 0.13, 0.2, 0.28, 0.36]),
+  'dumbbell-skull-crusher': S([0.06, 0.1, 0.15, 0.22, 0.3]),
+  'z-press': S([0.3, 0.45, 0.65, 0.9, 1.15]),
+  'dumbbell-z-press': S([0.1, 0.17, 0.27, 0.38, 0.5]),
+  'push-press': S([0.45, 0.7, 1.0, 1.35, 1.7]),
+  'dumbbell-push-press': S([0.15, 0.25, 0.37, 0.5, 0.62]),
+  'preacher-curl': S([0.2, 0.3, 0.45, 0.65, 0.85]),
+  'dumbbell-preacher-curl': S([0.07, 0.12, 0.18, 0.26, 0.35]),
+  'doorframe-row': R([5, 12, 20, 30, 40]),
+  'sliding-chest-fly': R([3, 8, 12, 18, 25]),
+  'lateral-lunge': R([5, 10, 18, 28, 40], true),
+  'cossack-squat': R([3, 6, 10, 15, 20], true),
+  'lateral-band-walk': R([10, 20, 30, 40, 60], true),
+  'standing-hip-abduction': R([10, 20, 30, 40, 55], true),
+  'fire-hydrant': R([10, 20, 30, 40, 55], true),
+  'dumbbell-shrug': S([0.25, 0.4, 0.6, 0.8, 1.0]),
+  'svend-press': S([0.05, 0.08, 0.12, 0.17, 0.22]),
+  'barbell-shrug': S([0.6, 1.0, 1.4, 1.9, 2.4]),
 };
 
 // Women's thresholds as a share of men's (typical of published standards tables).
@@ -248,4 +269,18 @@ export function computeRanks(lifts: Lift[], bodyKg: number | null, sex: string, 
   const ranked = groups.filter(g => g.level != null) as (GroupRank & { level: number })[];
   const overall = ranked.length ? ranked.reduce((a, g) => a + g.level, 0) / ranked.length : null;
   return { groups, overall, lifts: Object.values(perLift).sort((a, b) => b.level - a.level), needsBodyweight: !bodyKg };
+}
+
+// Harder moves (SKILL) unlock once your rank for the muscle they train is high enough:
+// "intermediate" moves at an Intermediate rank, "advanced" moves at an Advanced rank.
+export function unlockedMoves(lifts: Lift[], bodyKg: number | null, sex: string, today: string) {
+  const out = new Set<string>();
+  if (!lifts.length) return out;
+  const r = computeRanks(lifts, bodyKg, sex, today);
+  for (const [id, need] of Object.entries(SKILL)) {
+    const prim = (MUS[id]?.[0] || '').split(' ').filter(Boolean);
+    const lv = Math.max(-1, ...r.groups.filter(g => GROUPS.find(x => x.key === g.key)!.mus.some(k => prim.includes(k))).map(g => g.level ?? -1));
+    if (lv >= (need === 'advanced' ? 4 : 3)) out.add(id);
+  }
+  return out;
 }

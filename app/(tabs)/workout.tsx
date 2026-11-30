@@ -6,10 +6,10 @@ import * as Haptics from 'expo-haptics';
 import { Btn, Card, H1, H2, H3, Screen, T, Tag, s as ux, tap } from '@/components/app/ui';
 import TileBg from '@/components/app/TileBg';
 import MuscleMap from '@/components/app/MuscleMap';
-import { findMove, ytURL } from '@/lib/data';
-import { Exercise, SetEntry, parseRest, setsDone, uid } from '@/lib/engine';
+import { Move, findMove, skillOK, ytURL } from '@/lib/data';
+import { Exercise, PlanDay, SetEntry, parseRest, rememberSeen, setsDone, uid, workoutFromPlanDay, workoutStarted } from '@/lib/engine';
 import { nextTarget, repRange } from '@/lib/progress';
-import { startWeight } from '@/lib/ranks';
+import { startWeight, unlockedMoves } from '@/lib/ranks';
 import { findPRs, platesPerSide, swapOptions } from '@/lib/training';
 import { Lift, Profile, fromKg, liftsFor, localISO, toKg, useStore, wUnit } from '@/lib/store';
 import { C, F } from '@/lib/theme';
@@ -19,6 +19,18 @@ export default function WorkoutScreen() {
   const w = state.work.current, plan = state.work.plan, hist = state.log.history;
   const [rest, setRest] = useState<number | null>(null);
   const [sure, setSure] = useState('');
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  // Swap suggestions follow the same rules as the builder: skill level (or unlocked by rank) and no blocked exercises.
+  const unlocked = unlockedMoves(state.log.lifts || [], state.profile.weightKg, state.profile.sex, localISO());
+  const blocked = new Set(state.profile.blocked || []);
+  const allow = (m: Move) => !blocked.has(m.id) && (skillOK(m, state.profile.level) || unlocked.has(m.id));
+  // Start a plan day with exactly the exercises the plan lists. Asks first if it would replace a workout in progress.
+  const startDay = (d: PlanDay, i: number) => {
+    if (workoutStarted(w) && sure !== 'day' + i) { setSure('day' + i); return; }
+    setSure(''); setRest(null);
+    update('work', wk => ({ ...wk, seen: rememberSeen(wk.seen, wk.current, localISO()), current: { ...workoutFromPlanDay(state.profile, d), id: uid(), source: plan?.source || 'rules', prompt: `${d.day}: ${d.title}`, created: Date.now(), done: {} } }));
+    scroller.current?.scrollTo({ y: 0, animated: true });
+  };
 
   // Ticking a set on also fills in any blank weight/reps with the suggested values (`fill`).
   const toggle = (k: string, i: number, ex: Exercise, fill?: SetEntry) => {
@@ -81,7 +93,7 @@ export default function WorkoutScreen() {
   const prog = w ? setsDone(w) : { d: 0, t: 0 };
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <Screen>
+      <Screen scrollRef={scroller}>
         {!w ? (
           <Card style={{ alignItems: 'center', paddingVertical: 36 }}>
             <H1 style={{ textAlign: 'center' }}>No workout yet</H1>
@@ -103,14 +115,14 @@ export default function WorkoutScreen() {
               <View key={bi} style={{ marginTop: 22 }}>
                 <H2 style={{ marginBottom: 2 }}>{b.name}</H2>
                 {b.note ? <T mut sm>{b.note}</T> : null}
-                {b.exercises.map((e, ei) => <ExerciseCard key={ei + e.name} i={ei} e={e} k={bi + '-' + ei} p={state.profile} others={w.blocks.flatMap(x => x.exercises.map(y => y.name))} onSwap={swap} last={liftsFor(state.log.lifts || [], e.name)[0]} lifts={state.log.lifts || []} done={w.done[bi + '-' + ei] || []} entries={w.entries?.[bi + '-' + ei] || []} onToggle={toggle} onEntry={setEntry} onRest={sec => setRest(sec)} />)}
+                {b.exercises.map((e, ei) => <ExerciseCard key={ei + e.name} i={ei} e={e} k={bi + '-' + ei} p={state.profile} others={w.blocks.flatMap(x => x.exercises.map(y => y.name))} onSwap={swap} last={liftsFor(state.log.lifts || [], e.name)[0]} lifts={state.log.lifts || []} allow={allow} done={w.done[bi + '-' + ei] || []} entries={w.entries?.[bi + '-' + ei] || []} onToggle={toggle} onEntry={setEntry} onRest={sec => setRest(sec)} />)}
               </View>
             ))}
             {w.cooldown.length > 0 && <Section title="Cooldown" items={w.cooldown} />}
             {w.safety.map((s, i) => <View key={i} style={ux.note}><T sm>{s}</T></View>)}
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 22 }}>
               <Btn kind="red" title={sure === 'empty' ? 'Log anyway' : 'Finish and log'} onPress={finish} style={{ flex: 1 }} />
-              <Btn kind="ghost" small title={sure === 'discard' ? 'Tap again' : 'Discard'} onPress={() => { if (sure === 'discard') { update('work', wk => ({ ...wk, current: null })); setSure(''); setRest(null); } else setSure('discard'); }} />
+              <Btn kind="ghost" small title={sure === 'discard' ? 'Tap again' : 'Discard'} onPress={() => { if (sure === 'discard') { update('work', wk => ({ ...wk, seen: rememberSeen(wk.seen, wk.current, localISO()), current: null })); setSure(''); setRest(null); } else setSure('discard'); }} />
             </View>
             {sure === 'empty' ? <T sm style={{ marginTop: 8, color: C.red2 }}>No sets are ticked yet. Tap the set numbers as you go, or tap Log anyway to save this workout with 0 sets.</T> : null}
             {/* Room to scroll the buttons above the floating rest timer. */}
@@ -130,7 +142,8 @@ export default function WorkoutScreen() {
                     <H3>{d.title}</H3>
                     <T mut sm>{d.minutes} min{d.focus.length ? ' · ' + d.focus.join(', ') : ''}</T>
                     <View style={{ marginVertical: 8, gap: 2 }}>{d.exercises.map((e, j) => <T key={j} sm>• {e.name} <Text style={{ color: C.mut }}>{e.sets}×{e.reps}</Text></T>)}</View>
-                    <Btn kind="red" small title="Start this day" onPress={() => router.navigate({ pathname: '/', params: { prompt: `${d.day}: ${d.title}, about ${d.minutes} min. Planned: ${d.exercises.map(e => e.name + ' ' + e.sets + 'x' + e.reps).join('; ')}` } })} />
+                    <Btn kind="red" small title={sure === 'day' + i ? 'Replace current workout' : 'Start this day'} onPress={() => startDay(d, i)} />
+                    {sure === 'day' + i ? <T sm style={{ marginTop: 6, color: C.red2 }}>You have sets logged in today&apos;s workout. Tap again to replace it.</T> : null}
                   </>}
                 </Animated.View>
               ))}
@@ -203,8 +216,8 @@ function NumIn({ value, placeholder, onChange, decimal, label, ok }: { value: nu
 
 const firstNum = (s: string) => { const n = parseInt(String(s).match(/\d+/)?.[0] || '', 10); return isNaN(n) ? null : n; };
 
-function ExerciseCard({ e, k, p, last, lifts, done, entries, onToggle, onEntry, onRest, i, others, onSwap }: {
-  e: Exercise; k: string; p: Profile; last?: Lift; lifts: Lift[]; done: boolean[]; entries: SetEntry[]; i: number;
+function ExerciseCard({ e, k, p, last, lifts, done, entries, onToggle, onEntry, onRest, i, others, onSwap, allow }: {
+  e: Exercise; k: string; p: Profile; last?: Lift; lifts: Lift[]; done: boolean[]; entries: SetEntry[]; i: number; allow: (m: Move) => boolean;
   others: string[]; onSwap: (k: string, name: string) => void;
   onToggle: (k: string, i: number, e: Exercise, fill?: SetEntry) => void; onEntry: (k: string, i: number, v: Partial<SetEntry>) => void; onRest: (s: number) => void;
 }) {
@@ -216,7 +229,7 @@ function ExerciseCard({ e, k, p, last, lifts, done, entries, onToggle, onEntry, 
   // This session's progressive-overload target, from last time and the prescribed rep range.
   const bigLift = !!m && ['squat', 'hinge'].includes(m.pat) && m.eq.includes('barbell');
   const [swapOpen, setSwapOpen] = useState(false);
-  const alts = swapOpen ? swapOptions(e.name, p.equipment, p.injuries, others) : [];
+  const alts = swapOpen ? swapOptions(e.name, p.equipment, p.injuries, others, 4, allow) : [];
   // A lift with no logged weight yet gets a suggested starting weight from your other lifts.
   const noWeight = !last || !last.sets.some(x => x.kg != null);
   const start = timed || bw || !noWeight ? null : startWeight(e.name, lifts, p.weightKg, p.sex, p.level, repRange(e.reps)?.[0] ?? 8, p.units === 'imperial', localISO(), p.equipment);

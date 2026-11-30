@@ -146,9 +146,9 @@ export class Rig {
     this.bones.Hips.position.copy(this.hipRest);
     this.model.updateMatrixWorld(true);
   }
-  private placeHips(x: number, y: number) {
+  private placeHips(x: number, y: number, z = 0) {
     const h = this.bones.Hips; this.model.updateMatrixWorld(true);
-    const t = V().set(x, y, 0); (h.parent as THREE.Object3D).worldToLocal(t); h.position.copy(t); this.model.updateMatrixWorld(true);
+    const t = V().set(x, y, z); (h.parent as THREE.Object3D).worldToLocal(t); h.position.copy(t); this.model.updateMatrixWorld(true);
   }
   p3(x: number, y: number, dl: Dl) { return V().set((x - 100) * this.S + dl.x, (181 - y) * this.S + dl.y, 0); }
 
@@ -161,6 +161,8 @@ export class Rig {
     const down = V().set(0, -0.35, 0);
     this.aim('RightUpLeg', 'RightLeg', d3(J.hip, J.K1)); this.aim('RightLeg', 'RightFoot', d3(J.K1, J.Y1)); this.aim('RightFoot', 'RightToeBase', d3(J.Y1, J.T1).add(down).normalize());
     this.aim('LeftUpLeg', 'LeftLeg', d3(J.hip, J.K2)); this.aim('LeftLeg', 'LeftFoot', d3(J.K2, J.Y2)); this.aim('LeftFoot', 'LeftToeBase', d3(J.Y2, J.T2).add(down).normalize());
+    // Left leg swung out to the side (fire hydrants): explicit thigh and shin directions [forward, up, side].
+    if (J.th2 && J.sh2) { this.aim('LeftUpLeg', 'LeftLeg', V().set(J.th2[0], J.th2[1], J.th2[2]).normalize()); this.aim('LeftLeg', 'LeftFoot', V().set(J.sh2[0], J.sh2[1], J.sh2[2]).normalize()); }
     if (J.wz != null) {
       // Arms out to the sides (flyes, Y-T-W raises): nearly straight arms, mirrored left and right.
       const dx = J.W1[0] - J.sho[0], dy = -(J.W1[1] - J.sho[1]);
@@ -172,7 +174,8 @@ export class Rig {
       this.aim('LeftArm', 'LeftForeArm', d3(J.sho, J.E2)); this.aim('LeftForeArm', 'LeftHand', d3(J.E2, J.X2));
     }
     const off = { x: 0, y: 0 };
-    if (anchor.mode === 'hands') { const t = this.p3(anchor.x!, anchor.y!, { x: 0, y: 0 }), h = this.wp('RightHand'); off.x = t.x - h.x; off.y = t.y - h.y; }
+    if (anchor.mode === 'fixed') { /* keep the keyframe position */ }
+    else if (anchor.mode === 'hands') { const t = this.p3(anchor.x!, anchor.y!, { x: 0, y: 0 }), h = this.wp('RightHand'); off.x = t.x - h.x; off.y = t.y - h.y; }
     else {
       const pts = anchor.mode === 'feet' ? ['RightFoot', 'RightToe_End', 'LeftFoot', 'LeftToe_End'] : ['Hips', 'Spine', 'Spine2', 'Head', 'HeadTop_End', 'RightFoot', 'LeftFoot', 'RightHand', 'LeftHand', 'RightToe_End', 'LeftToe_End', 'RightForeArm', 'LeftForeArm', 'RightLeg', 'LeftLeg'];
       let my = 1e9; for (const n of pts) if (this.bones[n]) my = Math.min(my, this.wp(n).y);
@@ -182,17 +185,38 @@ export class Rig {
     const hw = this.wp('Hips'); this.placeHips(hw.x + off.x, hw.y + off.y);
     return off;
   }
-  poseFront(wr: number[], lean = 0) {
+  // Front view. P (optional) adds legs and shoulders:
+  //   legR / legL: [out to the side, down, forward] from the hip joint to the ankle, in demo units (leg = 80);
+  //   hz: hips shifted toward the right foot (demo units) so planted feet stay put in lunges;
+  //   sh: shrug amount 0..1.
+  poseFront(wr: number[], lean = 0, P: any = {}) {
     this.reset();
     // Optional forward hinge (degrees) for bent-over moves like rear delt flies.
     if (lean) { const DR = Math.PI / 180, t = V().set(Math.sin(lean * DR), Math.cos(lean * DR), 0); this.aim('Spine', 'Neck', t); this.aim('Neck', 'HeadTop_End', t); }
+    if (P.sh != null) for (const [sd, z] of [['Right', 1], ['Left', -1]] as const) this.aim(sd + 'Shoulder', sd + 'Arm', V().set(0, 0.12 + 0.6 * P.sh, z).normalize());
     const L = 56, [dx, dy] = wr, len = Math.min(L, Math.hypot(dx, dy)), fwd = Math.sqrt(Math.max(0, L * L - len * len));
     const dR = V().set(fwd, -dy, dx).normalize(), dL = V().set(fwd, -dy, -dx).normalize(), down = V().set(0, -1, 0);
-    this.aim('RightUpLeg', 'RightLeg', V().set(0, -1, 0.06).normalize()); this.aim('LeftUpLeg', 'LeftLeg', V().set(0, -1, -0.06).normalize());
-    this.aim('RightLeg', 'RightFoot', down); this.aim('LeftLeg', 'LeftFoot', down);
+    if (P.legR || P.legL) { this.legFront('Right', P.legR || [6, 80], 1); this.legFront('Left', P.legL || [6, 80], -1); }
+    else {
+      this.aim('RightUpLeg', 'RightLeg', V().set(0, -1, 0.06).normalize()); this.aim('LeftUpLeg', 'LeftLeg', V().set(0, -1, -0.06).normalize());
+      this.aim('RightLeg', 'RightFoot', down); this.aim('LeftLeg', 'LeftFoot', down);
+    }
     this.aim('RightArm', 'RightForeArm', dR); this.aim('RightForeArm', 'RightHand', dR); this.aim('LeftArm', 'LeftForeArm', dL); this.aim('LeftForeArm', 'LeftHand', dL);
     let my = 1e9; for (const n of ['RightFoot', 'RightToe_End', 'LeftFoot', 'LeftToe_End']) my = Math.min(my, this.wp(n).y);
-    const hw = this.wp('Hips'); this.placeHips(hw.x, hw.y - my + 0.035);
+    const hw = this.wp('Hips'), k = this.legLen() / 80;
+    this.placeHips(hw.x, hw.y - my + 0.035, (P.hz || 0) * k);
+  }
+  private legLen() { return this.wp('RightUpLeg').distanceTo(this.wp('RightLeg')) + this.wp('RightLeg').distanceTo(this.wp('RightFoot')); }
+  // Two-bone leg IK in 3D: the ankle goes to the target, the knee bends forward (+x).
+  private legFront(sd: 'Right' | 'Left', t: number[], z: number) {
+    const H = this.wp(sd + 'UpLeg'), a = H.distanceTo(this.wp(sd + 'Leg')), b = this.wp(sd + 'Leg').distanceTo(this.wp(sd + 'Foot')), k = (a + b) / 80;
+    const T = V().set((t[2] || 0) * k, -t[1] * k, z * t[0] * k);
+    let d = T.length(); const u = T.clone().normalize(); d = Math.max(Math.abs(a - b) + 1e-3, Math.min((a + b) * 0.999, d));
+    const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
+    const f = V().set(1, 0, 0); f.sub(u.clone().multiplyScalar(f.dot(u))).normalize();
+    const K = u.clone().multiplyScalar(x).add(f.multiplyScalar(h)), F = u.clone().multiplyScalar(d);
+    this.aim(sd + 'UpLeg', sd + 'Leg', K.clone().normalize()); this.aim(sd + 'Leg', sd + 'Foot', F.sub(K).normalize());
+    this.aim(sd + 'Foot', sd + 'ToeBase', V().set(1, -0.35, 0).normalize());
   }
 
   buildProps(pr: any, dl: Dl): Props {

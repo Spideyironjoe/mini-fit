@@ -5,27 +5,36 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import Demo3D from '@/components/app/Demo3D';
 import TileBg from '@/components/app/TileBg';
 import MuscleMap from '@/components/app/MuscleMap';
-import { Btn, Card, H1, H2, Seg, T, Tag } from '@/components/app/ui';
-import { GROUPS, INJ, LEVELS, LIB, SKILL, eqLabel, eqOK, lab, levelRx, ytURL } from '@/lib/data';
+import { Btn, Card, H1, H2, Pill, Seg, T, Tag } from '@/components/app/ui';
+import { GROUPS, INJ, LEVELS, LIB, SKILL, eqLabel, eqOK, lab, levelRx, skillOK, ytURL } from '@/lib/data';
+import { unlockedMoves } from '@/lib/ranks';
 import LiftHistory from '@/components/app/LiftHistory';
-import { liftsFor, useStore } from '@/lib/store';
+import { liftsFor, localISO, useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 
 export default function MovementDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state } = useStore();
+  const { state, update } = useStore();
   const p = state.profile;
   const m = LIB.find(x => x.id === id);
   const [view, setView] = useState('demo');
   if (!m) return <View style={{ flex: 1, backgroundColor: C.bg, padding: 16 }}><T>Exercise not found.</T></View>;
   const hit = m.avoid.filter(a => p.injuries.includes(a));
   const rx = levelRx(m);
+  const fav = (p.favs || []).includes(m.id), blocked = (p.blocked || []).includes(m.id);
+  // Favourite and blocked are exclusive: marking one clears the other.
+  const setPref = (k: 'favs' | 'blocked', on: boolean) => update('profile', pr => ({
+    ...pr,
+    favs: (pr.favs || []).filter(x => x !== m.id).concat(k === 'favs' && on ? [m.id] : []),
+    blocked: (pr.blocked || []).filter(x => x !== m.id).concat(k === 'blocked' && on ? [m.id] : []),
+  }));
+  const skill = SKILL[m.id], open = skill && !skillOK(m, p.level) && unlockedMoves(state.log.lifts || [], p.weightKg, p.sex, localISO()).has(m.id);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
       <Stack.Screen options={{ title: m.name }} />
       <Animated.View entering={FadeIn.duration(400)}>
-        {view === 'demo' ? <Demo3D id={m.id} height={380} /> : (
+        {view === 'demo' ? <Demo3D id={m.id} height={380} gear={p.equipment} /> : (
           <View style={st.tile}><TileBg /><MuscleMap name={m.name} height={360} /></View>
         )}
       </Animated.View>
@@ -34,9 +43,15 @@ export default function MovementDetail() {
       <Animated.View entering={FadeInDown.delay(80)} style={{ marginTop: 18, gap: 6 }}>
         <H1>{m.name}</H1>
         <Tag label={lab(GROUPS, m.group)} />
-        {SKILL[m.id] ? <Tag label={SKILL[m.id] === 'advanced' ? 'Advanced skill' : 'Intermediate+'} /> : null}
+        {skill ? <Tag label={skill === 'advanced' ? 'Advanced skill' : 'Intermediate+'} /> : null}
+        {skill && !skillOK(m, p.level) ? <T mut sm>{open ? 'Unlocked by your strength rank, so the builder can now include it.' : `The builder adds this once your profile level is ${skill} or your strength rank for these muscles reaches ${skill === 'advanced' ? 'Advanced' : 'Intermediate'}.`}</T> : null}
         <T b>{m.muscles}</T>
         <T mut>{eqLabel(m.eq)}{eqOK(m, p.equipment) ? '' : ' · not in your gear'}</T>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+          <Pill role="checkbox" label={fav ? '★ Favourite' : '☆ Favourite'} on={fav} onPress={() => setPref('favs', !fav)} />
+          <Pill role="checkbox" label="Never suggest" on={blocked} onPress={() => setPref('blocked', !blocked)} />
+        </View>
+        {fav ? <T mut sm>The workout builder picks this more often.</T> : blocked ? <T mut sm>The workout builder and swaps will leave this out.</T> : null}
         {hit.length > 0 && <Text style={st.caut}>Caution for your {hit.map(h => lab(INJ, h).toLowerCase()).join(' and ')}{m.swap ? '. Try: ' + m.swap : ''}</Text>}
       </Animated.View>
 

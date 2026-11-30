@@ -8,12 +8,14 @@ export type Profile = {
   heightCm: number | null; weightKg: number | null; goal: string; level: string; days: number; minutes: number;
   injuries: string[]; injuryNotes: string; equipment: string[]; other: string;
   remind?: { on: boolean; hour: number; minute: number };
+  blocked?: string[]; // exercise ids the builder never suggests
+  favs?: string[];    // exercise ids the builder picks more often
 };
 export type HistoryEntry = { id: string; date: string; title: string; minutes: number; sets: number; focus: string[]; prs?: string[]; ex?: string[] };
 export type Weigh = { date: string; kg: number };
 // One exercise from a finished workout: the sets you completed with weight and reps.
 export type Lift = { date: string; name: string; sets: SetEntry[] };
-export type State = { profile: Profile; work: { current: Workout | null; plan: Plan | null }; log: { history: HistoryEntry[]; weights: Weigh[]; lifts: Lift[] } };
+export type State = { profile: Profile; work: { current: Workout | null; plan: Plan | null; seen?: { date: string; ex: string[]; title?: string }[] }; log: { history: HistoryEntry[]; weights: Weigh[]; lifts: Lift[] } };
 
 export const DEFAULT: State = {
   profile: { units: 'imperial', name: '', age: null, sex: '', heightCm: null, weightKg: null, goal: 'muscle', level: 'beginner', days: 3, minutes: 45, injuries: [], injuryNotes: '', equipment: [], other: '' },
