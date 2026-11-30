@@ -2,7 +2,7 @@ import { Btn, Card, Field, H1, H2, Label, Pill, Screen, T, tap, s as u } from '@
 import { aiConfigured, aiPlan, aiQuestions, aiWorkout } from '@/lib/ai';
 import { EQUIP, GOALS, INJ, LEVELS, lab } from '@/lib/data';
 import { FIXED, Question, pickMin, rulePlan, ruleWorkout, uid } from '@/lib/engine';
-import { fmtH, fmtW, profileDone, useStore } from '@/lib/store';
+import { fmtH, fmtW, localISO, profileDone, useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -58,9 +58,11 @@ export default function Build() {
     let out: any = null, source: 'ai' | 'rules' = 'ai', msg = '';
     if (aiConfigured()) {
       try { out = mode === 'week' ? await aiPlan(p, text, answers, extra, min) : await aiWorkout(p, text, answers, extra, min); }
-      catch { msg = 'The AI coach was not reachable, so this one used built-in programming.'; }
-    } else msg = 'AI coach is not set up yet (see README), so this used built-in programming.';
-    if (!out) { source = 'rules'; out = mode === 'week' ? rulePlan(p, text, answers) : ruleWorkout(p, text, answers); }
+      catch { msg = 'The AI coach was not reachable, so this one used the built-in builder.'; }
+    }
+    // Built-in builder: learns from your logged lifts (rotation, what's under-trained, recovery).
+    const ctx = { lifts: state.log.lifts || [], sessions: state.log.history || [], recent: cur ? cur.blocks.flatMap(b => b.exercises.map(e => e.name)) : [], today: localISO() };
+    if (!out) { source = 'rules'; out = mode === 'week' ? rulePlan(p, text, answers, ctx) : ruleWorkout(p, text, answers, undefined, undefined, ctx); }
     const base = { id: uid(), source, prompt: text, created: Date.now() };
     if (mode === 'week') update('work', w => ({ ...w, plan: { ...out, ...base } }));
     else update('work', w => ({ ...w, current: { ...out, ...base, done: {} } }));
@@ -135,7 +137,7 @@ export default function Build() {
 
         {step === 3 && (
           <View style={st.loading}><ActivityIndicator color={C.red} size="large" />
-            <View style={{ flex: 1 }}><T b>Programming around {p.injuries.length ? 'your ' + p.injuries.map(i => lab(INJ, i).toLowerCase()).join(' and ') + ', ' : ''}{p.equipment.length ? p.equipment.length + ' pieces of gear' : 'bodyweight only'}…</T><T mut sm>Usually 10 to 30 seconds.</T></View>
+            <View style={{ flex: 1 }}><T b>Programming around {p.injuries.length ? 'your ' + p.injuries.map(i => lab(INJ, i).toLowerCase()).join(' and ') + ', ' : ''}{p.equipment.length ? p.equipment.length + ' pieces of gear' : 'bodyweight only'}…</T>{aiConfigured() ? <T mut sm>Usually 10 to 30 seconds.</T> : null}</View>
           </View>
         )}
         {note ? <View style={u.note}><T sm>{note}</T></View> : null}

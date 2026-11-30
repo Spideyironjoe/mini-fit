@@ -6,7 +6,7 @@ import Demo3D from '@/components/app/Demo3D';
 import TileBg from '@/components/app/TileBg';
 import MuscleMap from '@/components/app/MuscleMap';
 import { Btn, Card, H1, H2, Seg, T, Tag } from '@/components/app/ui';
-import { GROUPS, INJ, LEVELS, LIB, eqLabel, eqOK, lab, levelRx, ytURL } from '@/lib/data';
+import { GROUPS, INJ, LEVELS, LIB, SKILL, eqLabel, eqOK, lab, levelRx, ytURL } from '@/lib/data';
 import LiftHistory from '@/components/app/LiftHistory';
 import { liftsFor, useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
@@ -34,6 +34,7 @@ export default function MovementDetail() {
       <Animated.View entering={FadeInDown.delay(80)} style={{ marginTop: 18, gap: 6 }}>
         <H1>{m.name}</H1>
         <Tag label={lab(GROUPS, m.group)} />
+        {SKILL[m.id] ? <Tag label={SKILL[m.id] === 'advanced' ? 'Advanced skill' : 'Intermediate+'} /> : null}
         <T b>{m.muscles}</T>
         <T mut>{eqLabel(m.eq)}{eqOK(m, p.equipment) ? '' : ' · not in your gear'}</T>
         {hit.length > 0 && <Text style={st.caut}>Caution for your {hit.map(h => lab(INJ, h).toLowerCase()).join(' and ')}{m.swap ? '. Try: ' + m.swap : ''}</Text>}

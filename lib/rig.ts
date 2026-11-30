@@ -161,8 +161,16 @@ export class Rig {
     const down = V().set(0, -0.35, 0);
     this.aim('RightUpLeg', 'RightLeg', d3(J.hip, J.K1)); this.aim('RightLeg', 'RightFoot', d3(J.K1, J.Y1)); this.aim('RightFoot', 'RightToeBase', d3(J.Y1, J.T1).add(down).normalize());
     this.aim('LeftUpLeg', 'LeftLeg', d3(J.hip, J.K2)); this.aim('LeftLeg', 'LeftFoot', d3(J.K2, J.Y2)); this.aim('LeftFoot', 'LeftToeBase', d3(J.Y2, J.T2).add(down).normalize());
-    this.aim('RightArm', 'RightForeArm', d3(J.sho, J.E1)); this.aim('RightForeArm', 'RightHand', d3(J.E1, J.X1));
-    this.aim('LeftArm', 'LeftForeArm', d3(J.sho, J.E2)); this.aim('LeftForeArm', 'LeftHand', d3(J.E2, J.X2));
+    if (J.wz != null) {
+      // Arms out to the sides (flyes, Y-T-W raises): nearly straight arms, mirrored left and right.
+      const dx = J.W1[0] - J.sho[0], dy = -(J.W1[1] - J.sho[1]);
+      const up = V().set(dx, dy, J.wz).normalize(), fr = V().set(dx, dy, J.wz * 0.85).normalize();
+      this.aim('RightArm', 'RightForeArm', up); this.aim('RightForeArm', 'RightHand', fr);
+      this.aim('LeftArm', 'LeftForeArm', up.clone().setZ(-up.z)); this.aim('LeftForeArm', 'LeftHand', fr.clone().setZ(-fr.z));
+    } else {
+      this.aim('RightArm', 'RightForeArm', d3(J.sho, J.E1)); this.aim('RightForeArm', 'RightHand', d3(J.E1, J.X1));
+      this.aim('LeftArm', 'LeftForeArm', d3(J.sho, J.E2)); this.aim('LeftForeArm', 'LeftHand', d3(J.E2, J.X2));
+    }
     const off = { x: 0, y: 0 };
     if (anchor.mode === 'hands') { const t = this.p3(anchor.x!, anchor.y!, { x: 0, y: 0 }), h = this.wp('RightHand'); off.x = t.x - h.x; off.y = t.y - h.y; }
     else {
@@ -201,6 +209,14 @@ export class Rig {
       const bar = rod(M_CHROME, 0.018); setRod(bar, V().set(cx, a.y, -0.6), V().set(cx, a.y, 0.6)); g.add(bar);
       for (const z of [-0.6, 0.6]) { const post = rod(M_DARK, 0.025); setRod(post, V().set(cx, 0, z), V().set(cx, a.y, z)); g.add(post); }
     }
+    if (pr.dipbars) {
+      // Two parallel bars running front to back at hand height, either side of the body, on posts.
+      const [x1, x2, y] = pr.dipbars, a = this.p3(x1, y, dl), b = this.p3(x2, y, dl);
+      for (const z of [-0.17, 0.17]) {
+        const bar = rod(M_CHROME, 0.02); setRod(bar, V().set(a.x, a.y, z), V().set(b.x, a.y, z)); g.add(bar);
+        for (const x of [a.x + 0.05, b.x - 0.05]) { const post = rod(M_DARK, 0.022); setRod(post, V().set(x, 0, z), V().set(x, a.y, z)); g.add(post); }
+      }
+    }
     if (pr.rail) {
       const a = this.p3(16, 168, dl), b = this.p3(168, 168, dl);
       const r = boxMesh(b.x - a.x, 0.05, 0.12, M_DARK); r.position.set((a.x + b.x) / 2, 0.12, 0); g.add(r);
@@ -228,7 +244,8 @@ export class Rig {
     if (d.bar) { if (pr.bar === 'back') { const s = this.wp('Spine2'), nk = this.wp('Neck'); d.bar.position.set(s.x * 0.3 + nk.x * 0.7 - 0.05, s.y * 0.3 + nk.y * 0.7 + 0.02, 0); } else d.bar.position.set((pR.x + pL.x) / 2, (pR.y + pL.y) / 2, 0); }
     if (d.hipbar) { const h = this.wp('Hips'); d.hipbar.position.set(h.x + 0.02, h.y + 0.16, 0); }
     if (d.dbR) { d.dbR.position.copy(pR); d.dbL.position.copy(pL); d.dbL.visible = !pr.one; if (pr.one === 'mid') d.dbR.position.set((pR.x + pL.x) / 2, (pR.y + pL.y) / 2, 0); }
-    if (d.kb) d.kb.position.set((pR.x + pL.x) / 2, (pR.y + pL.y) / 2, 0);
+    // kb: 'R' = held in one hand (rows, presses); otherwise both hands on the bell.
+    if (d.kb) { if (pr.kb === 'R') d.kb.position.copy(pR); else d.kb.position.set((pR.x + pL.x) / 2, (pR.y + pL.y) / 2, 0); }
     if (d.cable) setRod(d.cable, pR, d.cableTo);
     if (d.cR) { setRod(d.cR, pR, V().set(pR.x - 0.2, 2.3, 1.3)); setRod(d.cL, pL, V().set(pL.x - 0.2, 2.3, -1.3)); }
     if (d.band) setRod(d.band, pR, d.bandTo);

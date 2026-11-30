@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field, H1, Seg, T, Tag, tap } from '@/components/app/ui';
 import TileBg from '@/components/app/TileBg';
 import MuscleMap from '@/components/app/MuscleMap';
-import { GROUPS, INJ, LIB, eqLabel, eqOK, lab } from '@/lib/data';
+import { GROUPS, INJ, LIB, SKILL, eqLabel, eqOK, lab } from '@/lib/data';
 import { useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 
@@ -62,6 +62,7 @@ export default function Movements() {
                 <View style={{ padding: 12, gap: 4 }}>
                   <Text style={st.name}>{m.name}</Text>
                   <Tag label={lab(GROUPS, m.group)} />
+                  {SKILL[m.id] ? <Tag label={SKILL[m.id] === 'advanced' ? 'Advanced' : 'Intermediate+'} /> : null}
                   <T sm>{m.muscles}</T>
                   <T sm mut>{eqLabel(m.eq)}{eqOK(m, p.equipment) ? '' : ' · not in your gear'}</T>
                   {hit.length > 0 && <Text style={st.caut}>Caution for your {hit.map(h => lab(INJ, h).toLowerCase()).join(' and ')}</Text>}

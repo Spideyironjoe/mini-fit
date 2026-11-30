@@ -9,7 +9,7 @@ export type Profile = {
   injuries: string[]; injuryNotes: string; equipment: string[]; other: string;
   remind?: { on: boolean; hour: number; minute: number };
 };
-export type HistoryEntry = { id: string; date: string; title: string; minutes: number; sets: number; focus: string[]; prs?: string[] };
+export type HistoryEntry = { id: string; date: string; title: string; minutes: number; sets: number; focus: string[]; prs?: string[]; ex?: string[] };
 export type Weigh = { date: string; kg: number };
 // One exercise from a finished workout: the sets you completed with weight and reps.
 export type Lift = { date: string; name: string; sets: SetEntry[] };

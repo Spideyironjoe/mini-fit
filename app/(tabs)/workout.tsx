@@ -8,7 +8,8 @@ import TileBg from '@/components/app/TileBg';
 import MuscleMap from '@/components/app/MuscleMap';
 import { findMove, ytURL } from '@/lib/data';
 import { Exercise, SetEntry, parseRest, setsDone, uid } from '@/lib/engine';
-import { nextTarget } from '@/lib/progress';
+import { nextTarget, repRange } from '@/lib/progress';
+import { startWeight } from '@/lib/ranks';
 import { findPRs, platesPerSide, swapOptions } from '@/lib/training';
 import { Lift, Profile, fromKg, liftsFor, localISO, toKg, useStore, wUnit } from '@/lib/store';
 import { C, F } from '@/lib/theme';
@@ -65,9 +66,12 @@ export default function WorkoutScreen() {
       const sets = ent.filter((x, j) => dn[j] && x && (x.kg != null || x.reps != null));
       if (sets.length) lifts.push({ date, name: e.name, sets });
     }));
+    // Every exercise in the finished workout (skipped ones too), so the builder rotates timed core and
+    // cardio moves, and something you skipped doesn't keep coming straight back.
+    const doneEx = w.blocks.flatMap(b => b.exercises.map(e => e.name));
     // Personal records: today's best set beats every earlier session of that exercise.
     const prs = findPRs(lifts, state.log.lifts || []).map(x => x.name);
-    update('log', l => ({ ...l, history: [...l.history, { id: uid(), date, title: w.title, minutes: w.durationMin, sets: d, focus: w.focus, ...(prs.length ? { prs } : {}) }].slice(-300), lifts: [...(l.lifts || []), ...lifts].slice(-3000) }));
+    update('log', l => ({ ...l, history: [...l.history, { id: uid(), date, title: w.title, minutes: w.durationMin, sets: d, focus: w.focus, ex: doneEx, ...(prs.length ? { prs } : {}) }].slice(-300), lifts: [...(l.lifts || []), ...lifts].slice(-3000) }));
     update('work', wk => ({ ...wk, current: null }));
     setRest(null);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -99,7 +103,7 @@ export default function WorkoutScreen() {
               <View key={bi} style={{ marginTop: 22 }}>
                 <H2 style={{ marginBottom: 2 }}>{b.name}</H2>
                 {b.note ? <T mut sm>{b.note}</T> : null}
-                {b.exercises.map((e, ei) => <ExerciseCard key={ei + e.name} i={ei} e={e} k={bi + '-' + ei} p={state.profile} others={w.blocks.flatMap(x => x.exercises.map(y => y.name))} onSwap={swap} last={liftsFor(state.log.lifts || [], e.name)[0]} done={w.done[bi + '-' + ei] || []} entries={w.entries?.[bi + '-' + ei] || []} onToggle={toggle} onEntry={setEntry} onRest={sec => setRest(sec)} />)}
+                {b.exercises.map((e, ei) => <ExerciseCard key={ei + e.name} i={ei} e={e} k={bi + '-' + ei} p={state.profile} others={w.blocks.flatMap(x => x.exercises.map(y => y.name))} onSwap={swap} last={liftsFor(state.log.lifts || [], e.name)[0]} lifts={state.log.lifts || []} done={w.done[bi + '-' + ei] || []} entries={w.entries?.[bi + '-' + ei] || []} onToggle={toggle} onEntry={setEntry} onRest={sec => setRest(sec)} />)}
               </View>
             ))}
             {w.cooldown.length > 0 && <Section title="Cooldown" items={w.cooldown} />}
@@ -199,8 +203,8 @@ function NumIn({ value, placeholder, onChange, decimal, label, ok }: { value: nu
 
 const firstNum = (s: string) => { const n = parseInt(String(s).match(/\d+/)?.[0] || '', 10); return isNaN(n) ? null : n; };
 
-function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest, i, others, onSwap }: {
-  e: Exercise; k: string; p: Profile; last?: Lift; done: boolean[]; entries: SetEntry[]; i: number;
+function ExerciseCard({ e, k, p, last, lifts, done, entries, onToggle, onEntry, onRest, i, others, onSwap }: {
+  e: Exercise; k: string; p: Profile; last?: Lift; lifts: Lift[]; done: boolean[]; entries: SetEntry[]; i: number;
   others: string[]; onSwap: (k: string, name: string) => void;
   onToggle: (k: string, i: number, e: Exercise, fill?: SetEntry) => void; onEntry: (k: string, i: number, v: Partial<SetEntry>) => void; onRest: (s: number) => void;
 }) {
@@ -213,7 +217,10 @@ function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest,
   const bigLift = !!m && ['squat', 'hinge'].includes(m.pat) && m.eq.includes('barbell');
   const [swapOpen, setSwapOpen] = useState(false);
   const alts = swapOpen ? swapOptions(e.name, p.equipment, p.injuries, others) : [];
-  const tgt = timed ? null : nextTarget(last, e.reps, e.sets, { bw, imperial: p.units === 'imperial', bigLift });
+  // A lift with no logged weight yet gets a suggested starting weight from your other lifts.
+  const noWeight = !last || !last.sets.some(x => x.kg != null);
+  const start = timed || bw || !noWeight ? null : startWeight(e.name, lifts, p.weightKg, p.sex, p.level, repRange(e.reps)?.[0] ?? 8, p.units === 'imperial', localISO(), p.equipment);
+  const tgt = timed ? null : nextTarget(last, e.reps, e.sets, { bw, imperial: p.units === 'imperial', bigLift, start });
   // Suggested values for set j: the weight you typed on the previous set, else the target, else last time.
   const suggest = (j: number): SetEntry => {
     const prev = entries[j - 1], ls = last?.sets[j] || last?.sets[last.sets.length - 1], t = tgt?.sets[j];
@@ -230,7 +237,7 @@ function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest,
   // Each set you tick at or above its target gets a "hit" mark.
   const hit = (j: number) => {
     const t = tgt?.sets[j], en = entries[j];
-    return !!(done[j] && t && en && tgt!.kind !== 'first' && (en.reps ?? 0) >= (t.reps ?? 0) && (bw || (en.kg ?? 0) >= (t.kg ?? 0) - 0.01));
+    return !!(done[j] && t && en && tgt!.kind !== 'first' && tgt!.kind !== 'start' && (en.reps ?? 0) >= (t.reps ?? 0) && (bw || (en.kg ?? 0) >= (t.kg ?? 0) - 0.01));
   };
   return (
     <Animated.View entering={FadeInDown.delay(i * 60)} style={[st.ex, all && { borderColor: C.red }]}>
@@ -273,7 +280,7 @@ function ExerciseCard({ e, k, p, last, done, entries, onToggle, onEntry, onRest,
           {lastTxt ? <T mut sm style={{ marginBottom: 6 }}>Last time{bw ? '' : ` (${u})`}: <Text style={{ color: C.ink, fontFamily: F.semi }}>{lastTxt}</Text></T> : null}
           {tgt ? (
             <View style={[st.tgt, tgt.kind === 'add-weight' && st.tgtUp]}>
-              {tgtTxt ? <Text style={st.tgtT}>{tgt.kind === 'add-weight' ? '▲ ' : '◎ '}Target: {tgtTxt}</Text> : null}
+              {tgtTxt ? <Text style={st.tgtT}>{tgt.kind === 'add-weight' ? '▲ ' : '◎ '}{tgt.kind === 'start' ? 'Try' : 'Target'}: {tgtTxt}</Text> : null}
               <Text style={st.tgtN}>{tgt.note}</Text>
             </View>
           ) : null}

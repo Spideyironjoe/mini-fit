@@ -10,11 +10,13 @@ Built on Expo SDK 58 with Expo Router, React Native 0.88 and TypeScript.
 |---|---|
 | **Build** | Prompt the coach, answer follow-up questions, get a single session or a weekly plan |
 | **Workout** | Today's session: log weight and reps per set, last-time hints, progressive-overload targets, plate calculator, swap any exercise, auto rest timer, form cues, weekly plan and history with personal records |
-| **Movements** | 61 exercises with muscle maps, gear filter and injury warnings. Tap one to open a live **3D mannequin** doing the rep at a real training tempo (drag to turn it, pause or slow it down), with working muscles glowing orange, your lift history, and sets × reps for your level |
+| **Movements** | 139 exercises, from staples to niche variations (Nordic curls, Copenhagen planks, Spanish squats, Zottman curls, dragon flags), with options for every gear setup and skill tags on the hardest moves, plus muscle maps, gear filter and injury warnings. Tap one to open a live **3D mannequin** doing the rep at a real training tempo (drag to turn it, pause or slow it down), with working muscles glowing orange, your lift history, and sets × reps for your level |
 | **Stats** | Weight, BMI, maintenance calories, daily macros, weight trend, a **strength-rank body model** (each muscle ranked Beginner → Elite from your lifts vs bodyweight), a progress chart for every movement, this week's volume and sets per muscle, new bests, workouts per week |
 | **Account** | Profile, lb/kg toggle, goal, schedule, injuries, equipment, training-day reminders, and backup/restore. Everything is saved on the phone |
 
-Workouts come from **Claude** through a small backend in `/server`. If the backend isn't set up or can't be reached, the app falls back to its built-in programming, so it always works offline.
+Workouts come from the **built-in builder** by default, with no AI or internet needed. It picks the day's focus from your request, or from what you've trained least this week while resting anything worked in the last 48 hours. It alternates main lifts between two variations and rotates accessories so sessions don't repeat. It sets sets, reps and rest from your goal and level, works around soreness, injuries and gear, and suggests a starting weight for lifts you haven't done yet, based on your other lifts.
+
+Optionally, workouts can come from **Claude** through a small backend in `/server` (see below). If that's set up but can't be reached, the app falls back to the built-in builder.
 
 ## Run it
 
@@ -29,7 +31,7 @@ Then scan the QR code with the **Expo Go** app on your phone. Everything Mini Fi
 - `npm run typecheck` checks the TypeScript.
 - `npx expo lint` runs ESLint with Expo's rules.
 
-## Turn on the AI coach
+## Turn on the AI coach (optional)
 
 The Anthropic API key lives on a server, never in the app. Anything bundled into an app can be pulled out by whoever installs it.
 

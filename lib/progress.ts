@@ -5,7 +5,7 @@ import type { SetEntry } from './engine';
 import type { Lift } from './store';
 
 export type Target = {
-  kind: 'add-weight' | 'add-reps' | 'hold' | 'bw' | 'first';
+  kind: 'add-weight' | 'add-reps' | 'hold' | 'bw' | 'first' | 'start';
   sets: SetEntry[]; // one per planned set, kg + reps to aim for
   note: string;     // short reason shown to the user
 };
@@ -23,13 +23,15 @@ export function increment(imperial: boolean, bigLift: boolean) {
   return bigLift ? 5 : 2.5;
 }
 
-export function nextTarget(last: Lift | undefined, reps: string, nSets: number, o: { bw: boolean; imperial: boolean; bigLift: boolean }): Target | null {
+// `start` (optional): a suggested first-session weight for a lift with no logged weight yet.
+export function nextTarget(last: Lift | undefined, reps: string, nSets: number, o: { bw: boolean; imperial: boolean; bigLift: boolean; start?: { kg: number; fromLifts: boolean } | null }): Target | null {
   const range = repRange(reps);
   if (!range) return null;
   const [lo, hi] = range;
-  if (!last || !last.sets.length) {
-    return { kind: 'first', sets: Array.from({ length: nSets }, () => ({ kg: null, reps: lo })), note: o.bw ? `Aim for ${lo}–${hi} clean reps` : `Pick a weight you can lift ${lo}–${hi} times with 1–2 reps left` };
-  }
+  const first = (): Target => o.start && !o.bw
+    ? { kind: 'start', sets: Array.from({ length: nSets }, () => ({ kg: o.start!.kg, reps: lo })), note: `Suggested start, from ${o.start.fromLifts ? 'your other lifts' : 'your experience level'}. Go lighter if form slips, heavier if ${lo} reps feel easy` }
+    : { kind: 'first', sets: Array.from({ length: nSets }, () => ({ kg: null, reps: lo })), note: o.bw ? `Aim for ${lo}–${hi} clean reps` : `Pick a weight you can lift ${lo}–${hi} times with 1–2 reps left` };
+  if (!last || !last.sets.length) return first();
   const at = (j: number) => last.sets[Math.min(j, last.sets.length - 1)];
 
   if (o.bw) {
@@ -38,7 +40,7 @@ export function nextTarget(last: Lift | undefined, reps: string, nSets: number, 
 
   // Judge the working weight by the heaviest weight used last time.
   const kgs = last.sets.map(s => s.kg).filter((x): x is number => x != null);
-  if (!kgs.length) return { kind: 'first', sets: Array.from({ length: nSets }, () => ({ kg: null, reps: lo })), note: `Pick a weight you can lift ${lo}–${hi} times with 1–2 reps left` };
+  if (!kgs.length) return first();
   const top = Math.max(...kgs);
   const work = last.sets.filter(s => s.kg === top);
   const allTop = work.length >= Math.min(nSets, last.sets.length) && work.every(s => (s.reps ?? 0) >= hi);
