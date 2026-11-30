@@ -293,6 +293,7 @@ export function demoVB(id:string){
   if(pr.rail){add([16,166]);add([192,136])}
   y1=Math.max(y1,186);let w=(x1-x0+16)*(D.zoom||1),hh=(y1-y0+14)*(D.zoom||1);const A=0.95;
   if(w/hh<A)w=hh*A;else hh=w/A;
-  const cx=(x0+x1)/2,bot=y1+4;
+  // Lying and kneeling moves are short and wide: leave room under them so the play/speed buttons don't cover the body.
+  const flat=(y1-y0)<75,cx=(x0+x1)/2,bot=y1+4+(flat?hh*0.16:0);
   return VBC[id]=[cx-w/2,bot-hh,w,hh];
 }
