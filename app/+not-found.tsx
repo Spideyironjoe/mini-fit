@@ -8,7 +8,7 @@ export default function NotFoundScreen() {
     <>
       <Stack.Screen options={{ title: 'Oops!' }} />
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: C.bg }}>
-        <H2>This screen doesn't exist.</H2>
+        <H2>This screen doesn&apos;t exist.</H2>
         <Link href="/"><T style={{ color: C.red2 }}>Go to Build</T></Link>
       </View>
     </>

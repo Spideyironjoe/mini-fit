@@ -1,7 +1,7 @@
 export const C = {
   bg: '#0a0a0b', s1: '#131315', s2: '#1b1b1e', s3: '#242428', line: '#2c2c31',
   ink: '#f4f2ef', mut: '#a4a4ac', red: '#e5162b', red2: '#ff4255', redd: '#2a080c',
-  tile1: '#f3f3f5', tile2: '#d6d6db',
+  tile1: '#2b2c34', tile2: '#121216',
 };
 export const F = {
   head: 'BarlowCondensed_800ExtraBold', headB: 'BarlowCondensed_700Bold',

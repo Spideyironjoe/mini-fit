@@ -2,11 +2,11 @@ import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field, H1, Seg, T, Tag, tap } from '@/components/app/ui';
+import TileBg from '@/components/app/TileBg';
 import MuscleMap from '@/components/app/MuscleMap';
-import { GROUPS, INJ, LIB, eqLabel, eqOK, lab } from '@/lib/data';
+import { GROUPS, INJ, LIB, SKILL, eqLabel, eqOK, lab } from '@/lib/data';
 import { useStore } from '@/lib/store';
 import { C, F } from '@/lib/theme';
 
@@ -35,13 +35,13 @@ export default function Movements() {
             <H1>Movement guide</H1>
             <T mut style={{ marginTop: 8, marginBottom: 14 }}>Tap a lift to watch it in 3D, see the muscles it hits, and get form cues, common mistakes and safer swaps.</T>
             <Field value={q} onChangeText={setQ} placeholder="Search by exercise or muscle" autoCorrect={false} />
-            <Seg opts={GROUPS} value={grp} onChange={setGrp} />
+            <Seg label="Muscle group" opts={GROUPS} value={grp} onChange={setGrp} />
             <View style={st.row}>
               <View style={{ flexDirection: 'row', gap: 14 }}>
-                <View style={st.key}><View style={[st.sw, { backgroundColor: '#f0532e' }]} /><T sm mut>Main target</T></View>
-                <View style={st.key}><View style={[st.sw, { backgroundColor: '#f4ae9b' }]} /><T sm mut>Also works</T></View>
+                <View style={st.key}><View style={[st.sw, { backgroundColor: '#ff5a1f' }]} /><T sm mut>Main target</T></View>
+                <View style={st.key}><View style={[st.sw, { backgroundColor: '#ffa27c' }]} /><T sm mut>Also works</T></View>
               </View>
-              <View style={st.key}><T sm b>My gear</T><Switch value={mine} onValueChange={v => { tap(); setMine(v); }} trackColor={{ true: C.red, false: C.s3 }} thumbColor="#fff" /></View>
+              <View style={st.key}><T sm b>My gear</T><Switch accessibilityLabel="Only show exercises for my gear" value={mine} onValueChange={v => { tap(); setMine(v); }} trackColor={{ true: C.red, false: C.s3 }} thumbColor="#fff" /></View>
             </View>
           </View>
         }
@@ -51,15 +51,18 @@ export default function Movements() {
           return (
             <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 50).duration(380)} style={{ flex: 1 }}>
               <Pressable onPress={() => { tap(); router.push({ pathname: '/movement/[id]', params: { id: m.id } }); }}
+                accessibilityRole="button" accessibilityHint="Opens the 3D demo and form tips"
+                accessibilityLabel={`${m.name}. ${m.muscles}. ${eqLabel(m.eq)}${eqOK(m, p.equipment) ? '' : ', not in your gear'}${hit.length ? `. Caution for your ${hit.map(h => lab(INJ, h).toLowerCase()).join(' and ')}` : ''}`}
                 style={({ pressed }) => [st.card, pressed && { transform: [{ scale: .97 }], borderColor: '#3a3a42' }]}>
                 <View style={st.tile}>
-                  <LinearGradient colors={[C.tile1, C.tile2]} style={StyleSheet.absoluteFill} />
+                  <TileBg />
                   <MuscleMap name={m.name} height={150} />
                   <View style={st.play}><Text style={st.playT}>▶ 3D</Text></View>
                 </View>
                 <View style={{ padding: 12, gap: 4 }}>
                   <Text style={st.name}>{m.name}</Text>
                   <Tag label={lab(GROUPS, m.group)} />
+                  {SKILL[m.id] ? <Tag label={SKILL[m.id] === 'advanced' ? 'Advanced' : 'Intermediate+'} /> : null}
                   <T sm>{m.muscles}</T>
                   <T sm mut>{eqLabel(m.eq)}{eqOK(m, p.equipment) ? '' : ' · not in your gear'}</T>
                   {hit.length > 0 && <Text style={st.caut}>Caution for your {hit.map(h => lab(INJ, h).toLowerCase()).join(' and ')}</Text>}

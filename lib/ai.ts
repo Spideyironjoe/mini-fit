@@ -1,6 +1,6 @@
 // Talks to the Mini Fit backend (server/api/minifit.ts), which holds the Anthropic API key.
 // Set EXPO_PUBLIC_API_URL in .env, e.g. https://your-app.vercel.app/api/minifit
-import { EQUIP, GOALS, INJ, LEVELS, lab } from './data';
+import { EQUIP, GOALS, INJ, LEVELS, LIB, eqOK, lab } from './data';
 import { normPlan, normQuestions, normWorkout, Question } from './engine';
 import type { Profile } from './store';
 
@@ -32,9 +32,12 @@ export async function aiQuestions(p: Profile, mode: 'session' | 'week', prompt: 
   const v = await call({ kind: 'questions', mode, profile: brief(p), prompt }, 25000);
   return normQuestions(v);
 }
+// Library exercises that fit the user's gear and injuries; the coach is asked to prefer these names.
+const library = (p: Profile) => LIB.filter(m => eqOK(m, p.equipment) && !m.avoid.some(a => p.injuries.includes(a)) && !(p.blocked || []).includes(m.id)).map(m => m.name);
+
 export async function aiWorkout(p: Profile, prompt: string, answers: Record<string, string>, extra: string, minutes: number) {
-  return normWorkout(await call({ kind: 'session', profile: brief(p), prompt, answers, extra, minutes }), p);
+  return normWorkout(await call({ kind: 'session', profile: brief(p), prompt, answers, extra, minutes, library: library(p) }), p);
 }
 export async function aiPlan(p: Profile, prompt: string, answers: Record<string, string>, extra: string, minutes: number) {
-  return normPlan(await call({ kind: 'week', profile: brief(p), prompt, answers, extra, minutes, days: p.days }), p);
+  return normPlan(await call({ kind: 'week', profile: brief(p), prompt, answers, extra, minutes, days: p.days, library: library(p) }), p);
 }

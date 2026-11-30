@@ -6,12 +6,12 @@ import type { Anchor, Joints } from './demos';
 
 const V = () => new THREE.Vector3();
 const _a = V(), _b = V(), _q = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _qp = new THREE.Quaternion();
-const COLS = { base: new THREE.Color('#ededf1'), p: new THREE.Color('#e8401f'), s: new THREE.Color('#f2a088') };
+const COLS = { base: new THREE.Color('#f3f0ec'), p: new THREE.Color('#ff4a1c'), s: new THREE.Color('#ffa27c') };
 
-const M_DARK = new THREE.MeshStandardMaterial({ color: '#45454e', roughness: 0.45, metalness: 0.15 });
-const M_PAD = new THREE.MeshStandardMaterial({ color: '#3c3c44', roughness: 0.7 });
-const M_BOX = new THREE.MeshStandardMaterial({ color: '#9c9ca6', roughness: 0.65 });
-const M_CHROME = new THREE.MeshStandardMaterial({ color: '#d4d4dc', roughness: 0.3, metalness: 0.35 });
+const M_DARK = new THREE.MeshStandardMaterial({ color: '#4a4b55', roughness: 0.38, metalness: 0.3 });
+const M_PAD = new THREE.MeshStandardMaterial({ color: '#45464f', roughness: 0.6 });
+const M_BOX = new THREE.MeshStandardMaterial({ color: '#5a5b66', roughness: 0.55 });
+const M_CHROME = new THREE.MeshStandardMaterial({ color: '#e6e6ee', roughness: 0.22, metalness: 0.6 });
 const M_BAND = new THREE.MeshStandardMaterial({ color: '#d2452c', roughness: 0.6 });
 const M_CABLE = new THREE.MeshStandardMaterial({ color: '#3a3a42', roughness: 0.5, metalness: 0.4 });
 const shadowed = <T extends THREE.Object3D>(m: T) => { m.castShadow = true; m.receiveShadow = true; return m; };
@@ -43,6 +43,19 @@ function setRod(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
   m.position.copy(mid); m.scale.set(1, Math.max(l, 1e-4), 1); m.quaternion.setFromUnitVectors(V().set(0, 1, 0), d.normalize());
 }
 
+// Glossy porcelain body. Working muscles (the orange vertex colors) also glow softly.
+function skinMaterial() {
+  const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.28, sheen: 0.5, sheenColor: new THREE.Color('#cfe0ff'), sheenRoughness: 0.5 });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef USE_COLOR
+      float glow = clamp((vColor.r - vColor.b) * 1.8, 0.0, 1.0);
+      totalEmissiveRadiance += vec3(1.0, 0.32, 0.1) * glow * 0.95;
+#endif`);
+  };
+  return m;
+}
+
 type Dl = { x: number; y: number };
 export type Props = { g: THREE.Group; dyn: any; dl: Dl };
 
@@ -57,8 +70,8 @@ export class Rig {
       if (o.isBone) this.bones[o.name.replace(/^mixamorig:?/, '')] = o;
       if (o.isMesh) {
         o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-        if (String(o.material?.name).includes('Joints')) o.material = new THREE.MeshStandardMaterial({ color: '#c4c4cb', roughness: 0.42, metalness: 0.05 });
-        else { this.surf = o; o.material = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.48, metalness: 0.02 }); }
+        if (String(o.material?.name).includes('Joints')) o.material = new THREE.MeshPhysicalMaterial({ color: '#2b2c33', roughness: 0.35, metalness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.25 });
+        else { this.surf = o; o.material = skinMaterial(); }
       }
     });
     for (const [n, b] of Object.entries(this.bones)) this.rest[n] = b.quaternion.clone();
@@ -133,9 +146,9 @@ export class Rig {
     this.bones.Hips.position.copy(this.hipRest);
     this.model.updateMatrixWorld(true);
   }
-  private placeHips(x: number, y: number) {
+  private placeHips(x: number, y: number, z = 0) {
     const h = this.bones.Hips; this.model.updateMatrixWorld(true);
-    const t = V().set(x, y, 0); (h.parent as THREE.Object3D).worldToLocal(t); h.position.copy(t); this.model.updateMatrixWorld(true);
+    const t = V().set(x, y, z); (h.parent as THREE.Object3D).worldToLocal(t); h.position.copy(t); this.model.updateMatrixWorld(true);
   }
   p3(x: number, y: number, dl: Dl) { return V().set((x - 100) * this.S + dl.x, (181 - y) * this.S + dl.y, 0); }
 
@@ -148,10 +161,21 @@ export class Rig {
     const down = V().set(0, -0.35, 0);
     this.aim('RightUpLeg', 'RightLeg', d3(J.hip, J.K1)); this.aim('RightLeg', 'RightFoot', d3(J.K1, J.Y1)); this.aim('RightFoot', 'RightToeBase', d3(J.Y1, J.T1).add(down).normalize());
     this.aim('LeftUpLeg', 'LeftLeg', d3(J.hip, J.K2)); this.aim('LeftLeg', 'LeftFoot', d3(J.K2, J.Y2)); this.aim('LeftFoot', 'LeftToeBase', d3(J.Y2, J.T2).add(down).normalize());
-    this.aim('RightArm', 'RightForeArm', d3(J.sho, J.E1)); this.aim('RightForeArm', 'RightHand', d3(J.E1, J.X1));
-    this.aim('LeftArm', 'LeftForeArm', d3(J.sho, J.E2)); this.aim('LeftForeArm', 'LeftHand', d3(J.E2, J.X2));
+    // Left leg swung out to the side (fire hydrants): explicit thigh and shin directions [forward, up, side].
+    if (J.th2 && J.sh2) { this.aim('LeftUpLeg', 'LeftLeg', V().set(J.th2[0], J.th2[1], J.th2[2]).normalize()); this.aim('LeftLeg', 'LeftFoot', V().set(J.sh2[0], J.sh2[1], J.sh2[2]).normalize()); }
+    if (J.wz != null) {
+      // Arms out to the sides (flyes, Y-T-W raises): nearly straight arms, mirrored left and right.
+      const dx = J.W1[0] - J.sho[0], dy = -(J.W1[1] - J.sho[1]);
+      const up = V().set(dx, dy, J.wz).normalize(), fr = V().set(dx, dy, J.wz * 0.85).normalize();
+      this.aim('RightArm', 'RightForeArm', up); this.aim('RightForeArm', 'RightHand', fr);
+      this.aim('LeftArm', 'LeftForeArm', up.clone().setZ(-up.z)); this.aim('LeftForeArm', 'LeftHand', fr.clone().setZ(-fr.z));
+    } else {
+      this.aim('RightArm', 'RightForeArm', d3(J.sho, J.E1)); this.aim('RightForeArm', 'RightHand', d3(J.E1, J.X1));
+      this.aim('LeftArm', 'LeftForeArm', d3(J.sho, J.E2)); this.aim('LeftForeArm', 'LeftHand', d3(J.E2, J.X2));
+    }
     const off = { x: 0, y: 0 };
-    if (anchor.mode === 'hands') { const t = this.p3(anchor.x!, anchor.y!, { x: 0, y: 0 }), h = this.wp('RightHand'); off.x = t.x - h.x; off.y = t.y - h.y; }
+    if (anchor.mode === 'fixed') { /* keep the keyframe position */ }
+    else if (anchor.mode === 'hands') { const t = this.p3(anchor.x!, anchor.y!, { x: 0, y: 0 }), h = this.wp('RightHand'); off.x = t.x - h.x; off.y = t.y - h.y; }
     else {
       const pts = anchor.mode === 'feet' ? ['RightFoot', 'RightToe_End', 'LeftFoot', 'LeftToe_End'] : ['Hips', 'Spine', 'Spine2', 'Head', 'HeadTop_End', 'RightFoot', 'LeftFoot', 'RightHand', 'LeftHand', 'RightToe_End', 'LeftToe_End', 'RightForeArm', 'LeftForeArm', 'RightLeg', 'LeftLeg'];
       let my = 1e9; for (const n of pts) if (this.bones[n]) my = Math.min(my, this.wp(n).y);
@@ -161,15 +185,38 @@ export class Rig {
     const hw = this.wp('Hips'); this.placeHips(hw.x + off.x, hw.y + off.y);
     return off;
   }
-  poseFront(wr: number[]) {
+  // Front view. P (optional) adds legs and shoulders:
+  //   legR / legL: [out to the side, down, forward] from the hip joint to the ankle, in demo units (leg = 80);
+  //   hz: hips shifted toward the right foot (demo units) so planted feet stay put in lunges;
+  //   sh: shrug amount 0..1.
+  poseFront(wr: number[], lean = 0, P: any = {}) {
     this.reset();
+    // Optional forward hinge (degrees) for bent-over moves like rear delt flies.
+    if (lean) { const DR = Math.PI / 180, t = V().set(Math.sin(lean * DR), Math.cos(lean * DR), 0); this.aim('Spine', 'Neck', t); this.aim('Neck', 'HeadTop_End', t); }
+    if (P.sh != null) for (const [sd, z] of [['Right', 1], ['Left', -1]] as const) this.aim(sd + 'Shoulder', sd + 'Arm', V().set(0, 0.12 + 0.6 * P.sh, z).normalize());
     const L = 56, [dx, dy] = wr, len = Math.min(L, Math.hypot(dx, dy)), fwd = Math.sqrt(Math.max(0, L * L - len * len));
     const dR = V().set(fwd, -dy, dx).normalize(), dL = V().set(fwd, -dy, -dx).normalize(), down = V().set(0, -1, 0);
-    this.aim('RightUpLeg', 'RightLeg', V().set(0, -1, 0.06).normalize()); this.aim('LeftUpLeg', 'LeftLeg', V().set(0, -1, -0.06).normalize());
-    this.aim('RightLeg', 'RightFoot', down); this.aim('LeftLeg', 'LeftFoot', down);
+    if (P.legR || P.legL) { this.legFront('Right', P.legR || [6, 80], 1); this.legFront('Left', P.legL || [6, 80], -1); }
+    else {
+      this.aim('RightUpLeg', 'RightLeg', V().set(0, -1, 0.06).normalize()); this.aim('LeftUpLeg', 'LeftLeg', V().set(0, -1, -0.06).normalize());
+      this.aim('RightLeg', 'RightFoot', down); this.aim('LeftLeg', 'LeftFoot', down);
+    }
     this.aim('RightArm', 'RightForeArm', dR); this.aim('RightForeArm', 'RightHand', dR); this.aim('LeftArm', 'LeftForeArm', dL); this.aim('LeftForeArm', 'LeftHand', dL);
     let my = 1e9; for (const n of ['RightFoot', 'RightToe_End', 'LeftFoot', 'LeftToe_End']) my = Math.min(my, this.wp(n).y);
-    const hw = this.wp('Hips'); this.placeHips(hw.x, hw.y - my + 0.035);
+    const hw = this.wp('Hips'), k = this.legLen() / 80;
+    this.placeHips(hw.x, hw.y - my + 0.035, (P.hz || 0) * k);
+  }
+  private legLen() { return this.wp('RightUpLeg').distanceTo(this.wp('RightLeg')) + this.wp('RightLeg').distanceTo(this.wp('RightFoot')); }
+  // Two-bone leg IK in 3D: the ankle goes to the target, the knee bends forward (+x).
+  private legFront(sd: 'Right' | 'Left', t: number[], z: number) {
+    const H = this.wp(sd + 'UpLeg'), a = H.distanceTo(this.wp(sd + 'Leg')), b = this.wp(sd + 'Leg').distanceTo(this.wp(sd + 'Foot')), k = (a + b) / 80;
+    const T = V().set((t[2] || 0) * k, -t[1] * k, z * t[0] * k);
+    let d = T.length(); const u = T.clone().normalize(); d = Math.max(Math.abs(a - b) + 1e-3, Math.min((a + b) * 0.999, d));
+    const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
+    const f = V().set(1, 0, 0); f.sub(u.clone().multiplyScalar(f.dot(u))).normalize();
+    const K = u.clone().multiplyScalar(x).add(f.multiplyScalar(h)), F = u.clone().multiplyScalar(d);
+    this.aim(sd + 'UpLeg', sd + 'Leg', K.clone().normalize()); this.aim(sd + 'Leg', sd + 'Foot', F.sub(K).normalize());
+    this.aim(sd + 'Foot', sd + 'ToeBase', V().set(1, -0.35, 0).normalize());
   }
 
   buildProps(pr: any, dl: Dl): Props {
@@ -185,6 +232,14 @@ export class Rig {
       const [x1, x2, y] = pr.pullbar, a = this.p3(x1, y, dl), b = this.p3(x2, y, dl), cx = (a.x + b.x) / 2;
       const bar = rod(M_CHROME, 0.018); setRod(bar, V().set(cx, a.y, -0.6), V().set(cx, a.y, 0.6)); g.add(bar);
       for (const z of [-0.6, 0.6]) { const post = rod(M_DARK, 0.025); setRod(post, V().set(cx, 0, z), V().set(cx, a.y, z)); g.add(post); }
+    }
+    if (pr.dipbars) {
+      // Two parallel bars running front to back at hand height, either side of the body, on posts.
+      const [x1, x2, y] = pr.dipbars, a = this.p3(x1, y, dl), b = this.p3(x2, y, dl);
+      for (const z of [-0.17, 0.17]) {
+        const bar = rod(M_CHROME, 0.02); setRod(bar, V().set(a.x, a.y, z), V().set(b.x, a.y, z)); g.add(bar);
+        for (const x of [a.x + 0.05, b.x - 0.05]) { const post = rod(M_DARK, 0.022); setRod(post, V().set(x, 0, z), V().set(x, a.y, z)); g.add(post); }
+      }
     }
     if (pr.rail) {
       const a = this.p3(16, 168, dl), b = this.p3(168, 168, dl);
@@ -213,7 +268,8 @@ export class Rig {
     if (d.bar) { if (pr.bar === 'back') { const s = this.wp('Spine2'), nk = this.wp('Neck'); d.bar.position.set(s.x * 0.3 + nk.x * 0.7 - 0.05, s.y * 0.3 + nk.y * 0.7 + 0.02, 0); } else d.bar.position.set((pR.x + pL.x) / 2, (pR.y + pL.y) / 2, 0); }
     if (d.hipbar) { const h = this.wp('Hips'); d.hipbar.position.set(h.x + 0.02, h.y + 0.16, 0); }
     if (d.dbR) { d.dbR.position.copy(pR); d.dbL.position.copy(pL); d.dbL.visible = !pr.one; if (pr.one === 'mid') d.dbR.position.set((pR.x + pL.x) / 2, (pR.y + pL.y) / 2, 0); }
-    if (d.kb) d.kb.position.set((pR.x + pL.x) / 2, (pR.y + pL.y) / 2, 0);
+    // kb: 'R' = held in one hand (rows, presses); otherwise both hands on the bell.
+    if (d.kb) { if (pr.kb === 'R') d.kb.position.copy(pR); else d.kb.position.set((pR.x + pL.x) / 2, (pR.y + pL.y) / 2, 0); }
     if (d.cable) setRod(d.cable, pR, d.cableTo);
     if (d.cR) { setRod(d.cR, pR, V().set(pR.x - 0.2, 2.3, 1.3)); setRod(d.cL, pL, V().set(pL.x - 0.2, 2.3, -1.3)); }
     if (d.band) setRod(d.band, pR, d.bandTo);

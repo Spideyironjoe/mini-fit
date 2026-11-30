@@ -3,9 +3,10 @@ import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
 import { C, F } from '@/lib/theme';
 
-const icon = (ios: string, android: string) => ({ color }: { color: any }) => (
-  <SymbolView name={{ ios, android, web: android } as any} tintColor={color} size={24} />
-);
+const icon = (ios: string, android: string) => {
+  const TabIcon = ({ color }: { color: any }) => <SymbolView name={{ ios, android, web: android } as any} tintColor={color} size={24} />;
+  return TabIcon;
+};
 
 export default function TabLayout() {
   return (

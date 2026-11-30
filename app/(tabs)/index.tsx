@@ -1,14 +1,14 @@
+import { Btn, Card, Field, H1, H2, Label, Pill, Screen, T, tap, s as u } from '@/components/app/ui';
+import { aiConfigured, aiPlan, aiQuestions, aiWorkout } from '@/lib/ai';
+import { EQUIP, GOALS, INJ, LEVELS, lab } from '@/lib/data';
+import { FIXED, Question, pickMin, rememberSeen, rulePlan, ruleWorkout, uid } from '@/lib/engine';
+import { fmtH, fmtW, localISO, profileDone, useStore } from '@/lib/store';
+import { C, F } from '@/lib/theme';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Btn, Card, Field, H1, H2, Label, Pill, Screen, T, s as u, tap } from '@/components/app/ui';
-import { EQUIP, GOALS, INJ, LEVELS, lab } from '@/lib/data';
-import { FIXED, Question, pickMin, rulePlan, ruleWorkout, uid } from '@/lib/engine';
-import { aiConfigured, aiPlan, aiQuestions, aiWorkout } from '@/lib/ai';
-import { fmtH, fmtW, profileDone, useStore } from '@/lib/store';
-import { C, F } from '@/lib/theme';
 
 const EXAMPLES = {
   session: ['Leg day, 45 min, want bigger glutes', 'Upper body with just dumbbells', 'Quick 25 min fat-burning circuit at home', 'Push day, I want a stronger bench'],
@@ -26,8 +26,11 @@ export default function Build() {
   const [ans, setAns] = useState<Record<number, string[]>>({});
   const [extra, setExtra] = useState('');
   const [note, setNote] = useState('');
+  const [replaceWarn, setReplaceWarn] = useState(false);
 
-  useEffect(() => { if (params.prompt) { setMode('session'); setPrompt(String(params.prompt)); setStep(1); } }, [params.prompt]);
+  // A plan day's "Start this day" passes its prompt in; load it once per new prompt.
+  const [seenPrompt, setSeenPrompt] = useState<string | undefined>(undefined);
+  if (params.prompt && params.prompt !== seenPrompt) { setSeenPrompt(params.prompt); setMode('session'); setPrompt(String(params.prompt)); setStep(1); }
 
   const text = prompt.trim() || (mode === 'week' ? 'Build me a weekly plan for my goal' : 'Build me a good workout for my goal today');
 
@@ -38,6 +41,15 @@ export default function Build() {
     setQs(q || FIXED[mode]);
   }
 
+  // A new session replaces the current one, so warn first if it already has ticked or logged sets.
+  const cur = state.work.current;
+  const inProgress = !!cur && (Object.values(cur.done || {}).some(a => a.some(Boolean)) || Object.values(cur.entries || {}).some(a => a.some(x => x && (x.kg != null || x.reps != null))));
+  function tryBuild() {
+    if (mode === 'session' && inProgress && !replaceWarn) { setReplaceWarn(true); return; }
+    setReplaceWarn(false);
+    build();
+  }
+
   async function build() {
     setStep(3);
     const answers: Record<string, string> = {};
@@ -46,12 +58,14 @@ export default function Build() {
     let out: any = null, source: 'ai' | 'rules' = 'ai', msg = '';
     if (aiConfigured()) {
       try { out = mode === 'week' ? await aiPlan(p, text, answers, extra, min) : await aiWorkout(p, text, answers, extra, min); }
-      catch { msg = 'The AI coach was not reachable, so this one used built-in programming.'; }
-    } else msg = 'AI coach is not set up yet (see README), so this used built-in programming.';
-    if (!out) { source = 'rules'; out = mode === 'week' ? rulePlan(p, text, answers) : ruleWorkout(p, text, answers); }
+      catch { msg = 'The AI coach was not reachable, so this one used the built-in builder.'; }
+    }
+    // Built-in builder: learns from your logged lifts (rotation, what's under-trained, recovery).
+    const ctx = { lifts: state.log.lifts || [], sessions: [...(state.log.history || []), ...(state.work.seen || [])], recent: cur ? cur.blocks.flatMap(b => b.exercises.map(e => e.name)) : [], today: localISO() };
+    if (!out) { source = 'rules'; out = mode === 'week' ? rulePlan(p, text, answers, ctx) : ruleWorkout(p, text, answers, undefined, undefined, ctx); }
     const base = { id: uid(), source, prompt: text, created: Date.now() };
     if (mode === 'week') update('work', w => ({ ...w, plan: { ...out, ...base } }));
-    else update('work', w => ({ ...w, current: { ...out, ...base, done: {} } }));
+    else update('work', w => ({ ...w, seen: rememberSeen(w.seen, w.current, localISO()), current: { ...out, ...base, done: {} } }));
     setNote(msg); setStep(1); setPrompt(''); setExtra('');
     router.navigate('/workout');
   }
@@ -75,7 +89,7 @@ export default function Build() {
       <Card i={1} glow>
         <View style={st.mode}>
           {(['session', 'week'] as const).map(m => (
-            <Pressable key={m} onPress={() => { tap(); setMode(m); setStep(1); }} style={[st.modeB, mode === m && { backgroundColor: C.red }]}>
+            <Pressable key={m} onPress={() => { tap(); setMode(m); setStep(1); }} accessibilityRole="tab" accessibilityLabel={m === 'session' ? "Today's session" : 'Weekly plan'} aria-selected={mode === m} style={[st.modeB, mode === m && { backgroundColor: C.red }]}>
               <Text style={[st.modeT, mode === m && { color: '#fff' }]}>{m === 'session' ? "TODAY'S SESSION" : 'WEEKLY PLAN'}</Text>
             </Pressable>
           ))}
@@ -88,7 +102,7 @@ export default function Build() {
             <T mut sm style={{ marginBottom: 8 }}>Try one:</T>
             <View style={u.wrap}>
               {EXAMPLES[mode].map(x => (
-                <Pressable key={x} onPress={() => { tap(); setPrompt(x); }} style={({ pressed }) => [st.ex, pressed && { borderColor: C.mut }]}><Text style={st.exT}>{x}</Text></Pressable>
+                <Pressable key={x} onPress={() => { tap(); setPrompt(x); }} accessibilityRole="button" accessibilityLabel={x} accessibilityHint="Fills in this example request" style={({ pressed }) => [st.ex, pressed && { borderColor: C.mut }]}><Text style={st.exT}>{x}</Text></Pressable>
               ))}
             </View>
             <Btn kind="red" title="Next: a few questions" onPress={next} style={{ marginTop: 18 }} />
@@ -107,22 +121,23 @@ export default function Build() {
                 <View style={u.wrap}>
                   {q.options.map(o => {
                     const on = (ans[i] || []).includes(o);
-                    return <Pill key={o} label={o} on={on} onPress={() => setAns(a => ({ ...a, [i]: q.multi ? (on ? (a[i] || []).filter(x => x !== o) : [...(a[i] || []), o]) : [o] }))} />;
+                    return <Pill key={o} role={q.multi ? 'checkbox' : 'radio'} label={o} on={on} onPress={() => setAns(a => ({ ...a, [i]: q.multi ? (on ? (a[i] || []).filter(x => x !== o) : [...(a[i] || []), o]) : [o] }))} />;
                   })}
                 </View>
               </Animated.View>
             ))}
             <Field label="Anything else? (optional)" value={extra} onChangeText={setExtra} placeholder="e.g. no jumping, I train at 6am" />
+            {replaceWarn ? <View style={u.note}><T sm>You have a workout in progress with sets already logged. Building a new one replaces it. Tap Replace it to continue, or finish that one first on the Workout tab.</T></View> : null}
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Btn kind="ghost" title="Back" onPress={() => setStep(1)} />
-              <Btn kind="red" title="Build it" onPress={build} disabled={!qs} style={{ flex: 1 }} />
+              <Btn kind="ghost" title="Back" onPress={() => { setStep(1); setReplaceWarn(false); }} />
+              <Btn kind="red" title={replaceWarn ? 'Replace it' : 'Build it'} onPress={tryBuild} disabled={!qs} style={{ flex: 1 }} />
             </View>
           </Animated.View>
         )}
 
         {step === 3 && (
           <View style={st.loading}><ActivityIndicator color={C.red} size="large" />
-            <View style={{ flex: 1 }}><T b>Programming around {p.injuries.length ? 'your ' + p.injuries.map(i => lab(INJ, i).toLowerCase()).join(' and ') + ', ' : ''}{p.equipment.length ? p.equipment.length + ' pieces of gear' : 'bodyweight only'}…</T><T mut sm>Usually 10 to 30 seconds.</T></View>
+            <View style={{ flex: 1 }}><T b>Programming around {p.injuries.length ? 'your ' + p.injuries.map(i => lab(INJ, i).toLowerCase()).join(' and ') + ', ' : ''}{p.equipment.length ? p.equipment.length + ' pieces of gear' : 'bodyweight only'}…</T>{aiConfigured() ? <T mut sm>Usually 10 to 30 seconds.</T> : null}</View>
           </View>
         )}
         {note ? <View style={u.note}><T sm>{note}</T></View> : null}
